@@ -462,6 +462,39 @@ def line_text(msg: dict, stamps: str = "seconds") -> str:
     return f"[{time.strftime(fmt, time.localtime(msg['at']))}] {text}" if fmt else text
 
 
+# Discord invite links in chat, as read off the screen: text recognition may put spaces around
+# the dot and slashes, or read the dot as a comma ("discord. gg/ abc", "discord,gg/abc")
+DISCORD_LINK = re.compile(r"(?i)(?:https?\s?:\s?/\s?/\s?)?(?:www\s?\.\s?)?\bdiscord(?:app)?\s?[.,]\s?"
+                          r"(?:gg|com\s?/\s?invite|io)\s?/\s?([A-Za-z0-9-]{2,32})\b")
+INVITE = re.compile(r"https://discord\.gg/[A-Za-z0-9-]{2,32}")
+
+
+def discord_links(text: str) -> list[tuple[int, int, str]]:
+    """(start, end, link) of each Discord invite in a chat line, the link written out properly."""
+    return [(m.start(), m.end(), f"https://discord.gg/{m.group(1)}") for m in DISCORD_LINK.finditer(text)]
+
+
+def underline_links(canvas, item, links, colour: str) -> None:
+    """A line under each link in a canvas text item (which can't underline part of its text):
+    each wrapped row is walked to where the link's characters start and end on it."""
+    x1, y1, x2, y2 = canvas.bbox(item)
+    rows = max(1, round((y2 - y1) / max(1, int(canvas.tk.call("font", "metrics", canvas.itemcget(item, "font"), "-linespace")))))
+    step = (y2 - y1) / rows
+    for r in range(rows):
+        y = int(y1 + step * (r + 0.5))
+        for a, z, _ in links:
+            on = [x for x in range(x1, x2, 2) if a <= int(canvas.index(item, f"@{x},{y}")) < z]
+            if on:
+                base = int(y1 + step * (r + 1)) - 2
+                canvas.create_line(on[0], base, on[-1] + 2, base, fill=colour)
+
+
+def open_link(url: str) -> None:
+    import webbrowser
+    if INVITE.fullmatch(url):  # (only ever a Discord invite, as discord_links writes it)
+        webbrowser.open(url)
+
+
 HISTORY_FILE = HERE / "chat_history.jsonl"  # before 2.1: the chat of the last hours, in one file
 LOG_DIR = HERE / "chat log"                  # everything read, one file a day, kept for good
 RUNS_FILE = CACHE_DIR / "runs.json"          # when the app ran
@@ -1849,6 +1882,7 @@ class OverlayPane:
         self.warn_band = top + warn_h
         y, fits = bottom - 2 - self.input_height(), 0
         self.spots = []  # (top, bottom) of the line that shows the earlier session
+        self.links, self.link_canvas = {}, fc  # text item -> its Discord invites [(start, end, link)]
         back = self.opts["panel_bg"] or PANEL
         for m in reversed(shown[:max(0, end)]):
             star = "★ " if m.get("watch") and self.log.tab != "Watch" else ""
@@ -1856,11 +1890,16 @@ class OverlayPane:
             t = fc.create_text(pad, 0, anchor="nw", text=star + line_text(m, self.opts["timestamps"]),
                                fill=dimmed(fg, back) if m.get("earlier") else fg,
                                font=app.font, width=w - 2 * pad - b)
+            found = discord_links(fc.itemcget(t, "text"))
+            if found:
+                self.links[t] = found
             th = fc.bbox(t)[3]
             if y - th < top + warn_h:  # no room for all of it: the pane ends here
                 fc.delete(t)
                 break
             fc.move(t, 0, y - th)
+            if found:
+                underline_links(fc, t, found, fg)
             if m["kind"] == "earlier":
                 self.spots.append((y - th, y))
             if m.get("bg"):  # a megaphone's band, as the game draws it: solid with its text, which is dark
@@ -1936,6 +1975,10 @@ class OverlayPane:
         if x < w - b and any(a <= y < z for a, z in getattr(self, "spots", ())):
             self.app.show_earlier()
             return
+        link = self.link_at(x, y)
+        if link:
+            open_link(link)
+            return
         if x >= w - b:
             part = self.bar_hit(y)
             if part == "thumb":
@@ -1944,6 +1987,20 @@ class OverlayPane:
             else:
                 self.bar, self.repeat_id = ("repeat", part), None
                 self.step(part)
+
+    def link_at(self, x: int, y: int) -> str | None:
+        """The Discord invite under the pointer, if a drawn line has one there."""
+        fc, links = getattr(self, "link_canvas", None), getattr(self, "links", {})
+        if not links or fc is None:
+            return None
+        for item in fc.find_overlapping(x, y, x, y):
+            if item in links:
+                try:
+                    i = int(fc.index(item, f"@{x},{y}"))
+                except Exception:
+                    return None
+                return next((url for a, z, url in links[item] if a <= i < z), None)
+        return None
 
     def drag_thumb(self, y: int) -> None:
         b, total, h = self.frame.bar_px, len(self.log.visible()), self.msgs_bottom() - self.msgs_top()
@@ -2397,7 +2454,8 @@ class ChatFrame:
             cursor = "sb_v_double_arrow"
         else:
             p = self.pane_at(e.y)
-            cursor = "size_ne_sw" if p.first and self.in_corner(e.x, e.y - p.y0) else ""
+            cursor = ("size_ne_sw" if p.first and self.in_corner(e.x, e.y - p.y0) else
+                      "hand2" if p.link_at(e.x, e.y) else "")
         for w in (self.front, self.back):
             w.canvas.configure(cursor=cursor)
 
@@ -2571,8 +2629,19 @@ class ChatPane:
         self.text.tag_bind("earlier", "<Button-1>", lambda e: app.show_earlier())
         self.text.tag_bind("earlier", "<Enter>", lambda e: self.text.configure(cursor="hand2"))
         self.text.tag_bind("earlier", "<Leave>", lambda e: self.text.configure(cursor="arrow"))
+        self.text.tag_configure("link", underline=True)
+        self.text.tag_bind("link", "<Enter>", lambda e: self.text.configure(cursor="hand2"))
+        self.text.tag_bind("link", "<Leave>", lambda e: self.text.configure(cursor="arrow"))
+        self.text.tag_bind("link", "<Button-1>", self.open_link_at)
+        self.link_urls: dict[str, str] = {}
         self.drawn = None
         self.reading = False  # scrolled up to read back: new messages keep the view where it is
+
+    def open_link_at(self, e) -> None:
+        for name in self.text.tag_names(f"@{e.x},{e.y}"):
+            if name in self.link_urls:
+                open_link(self.link_urls[name])
+                return
 
     def scrolled(self) -> None:
         """Scrolled by hand: reading back unless at the newest messages again."""
@@ -2623,6 +2692,9 @@ class ChatPane:
         from_end = lines("end-1c") - lines("@0,0") if self.reading else None  # the line read, from the newest
         t.configure(state="normal", font=app.font, bg=app.opts["panel_bg"] or PANEL)
         t.delete("1.0", "end")
+        for name in self.link_urls:
+            t.tag_delete(name)
+        self.link_urls = {}
         back = app.opts["panel_bg"] or PANEL
         for m in self.log.visible()[-NormalChat.MAX_SHOWN:]:
             fg = app.opts["colors"].get(m["kind"]) or m.get("fg") or COLORS[m["kind"]]
@@ -2633,7 +2705,14 @@ class ChatPane:
             t.tag_configure(tag, foreground=fg, background=bg)
             star = "★ " if m.get("watch") and self.log.tab != "Watch" else ""
             tags = (tag, "earlier") if m["kind"] == "earlier" else (tag,)
-            t.insert("end", star + line_text(m, app.opts["timestamps"]) + "\n", tags)
+            line, at = star + line_text(m, app.opts["timestamps"]), 0
+            for a, z, url in discord_links(line):  # each Discord invite underlined, opened with a click
+                name = f"link{len(self.link_urls)}"
+                self.link_urls[name] = url
+                t.insert("end", line[at:a], tags)
+                t.insert("end", line[a:z], tags + ("link", name))
+                at = z
+            t.insert("end", line[at:] + "\n", tags)
         t.configure(state="disabled")
         if from_end is None:  # the newest messages in view, as a chat does
             t.see("end")
