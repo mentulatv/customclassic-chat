@@ -417,12 +417,14 @@ class SettingsWindow:
             if not peer:
                 note.configure(text="Press Join.", fg=SOFT)
                 return
-            online = peer.members()
+            names = peer.online()
+            online = len(names)
+            who_on = ", ".join(names[:8]) + (f" and {len(names) - 8} more" if len(names) > 8 else "")
             name = cfg.get("name") or peer.cfg.get("name")
             where = f"{name} · " if name else "Waiting for the guild's details… · "
             no_bot = (" · no bot, so no Discord messages here"
                       if peer.tab and peer.cfg.get("webhook") and not peer.cfg.get("has_bot") else "")
-            note.configure(text=where + f"{online} app{'s' if online != 1 else ''} online · {peer.shared} shared, "
+            note.configure(text=where + f"{online} online ({who_on}) · {peer.shared} shared, "
                                 f"{peer.posted} posted from here" + no_bot +
                            (f". Problem: {peer.error}." if peer.error else ""), fg=WARN if peer.error else SOFT)
 

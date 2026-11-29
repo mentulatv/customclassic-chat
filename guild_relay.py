@@ -327,7 +327,8 @@ class GuildPeer:
         self.seal = Seal(code)
         self.matcher = Matcher()
         self.seen: deque = deque(maxlen=500)  # envelope ids: each message comes from both brokers
-        self.peers: dict[str, dict] = {}  # reader -> {at, share, tab}: who's around
+        self.peers: dict[str, dict] = {}  # reader -> {at, share, tab, name}: who's around
+        self.logins: dict[str, dict | None] = {}  # login token -> its checked claims (checked once)
         self.discord_after: str | None = None
         self.shared = self.posted = 0  # this session: lines this app shared, messages it posted
         self.error = ""  # the last thing that went wrong posting, to show in Settings
@@ -389,7 +390,9 @@ class GuildPeer:
                 self.cfg["has_bot"] = bool(cfg.get("has_bot"))
                 self.put(("relay_cfg", (self.code, dict(self.cfg))))
         elif t == "hi":
-            self.peers[str(msg.get("from"))] = {"at": now, "share": bool(msg.get("share")), "tab": bool(msg.get("tab"))}
+            self.peers[str(msg.get("from"))] = {"at": now, "share": bool(msg.get("share")), "tab": bool(msg.get("tab")),
+                                                "name": self.online_name(str(msg.get("game") or ""),
+                                                                         str(msg.get("login") or ""))}
         elif t == "say" and self.tab:  # a member typed in their Guild tab
             login = str(msg.get("login", ""))
             claims = check_login(login, self.bot_key, now) if login else None
@@ -502,13 +505,39 @@ class GuildPeer:
             self.decide(now)
             if now - last_hi > 30:
                 last_hi = now
-                self.say({"t": "hi", "share": self.share, "tab": self.tab})
+                self.say(self.hello())
             if self.admin and now - last_cfg > 600:
                 last_cfg = now
                 self.say({"t": "cfg", "cfg": self.cfg}, retain=True, sub="cfg")
             if now - last_discord > 3:
                 last_discord = now
                 self.read_discord(now)
+
+    def hello(self) -> dict:
+        """The "still here" said every 30 s: what this app does, and who's playing (the character's
+        name, and the Discord login when there is one), for the guild's online list."""
+        hi = {"t": "hi", "share": self.share, "tab": self.tab, "game": clean(self.game_name)[:20]}
+        if self.login:
+            hi["login"] = self.login
+        return hi
+
+    def online_name(self, game: str, login: str) -> str:
+        """How a member shows in the online list: "Character - @discord" when the login checks out
+        (and is this guild's server's), the character alone otherwise, "?" for an older app."""
+        claims = self.logins.get(login) if login else None
+        if login and login not in self.logins:
+            claims = check_login(login, self.bot_key)
+            if claims and self.cfg.get("server_id") and str(claims.get("server")) != self.cfg["server_id"]:
+                claims = None
+            self.logins[login] = claims
+        return who(game, claims["name"]) if claims else (clean(game).strip()[:20] or "?")
+
+    def online(self, now: float | None = None) -> list[str]:
+        """Who has the app open in this guild right now (said hi in the last 90 s), this app first."""
+        now = time.time() if now is None else now
+        names = [self.online_name(self.game_name, self.login)]
+        names += sorted(p.get("name") or "?" for r, p in self.peers.items() if r != self.reader and now - p["at"] < 90)
+        return names
 
     def members(self, now: float | None = None) -> int:
         now = time.time() if now is None else now

@@ -123,3 +123,16 @@ def test_leaving_never_waits_for_a_broker_and_hears_nothing_after():
     assert time.perf_counter() - t < 0.2
     peer.heard(peer.seal.seal({"t": "say", "text": "hi", "id": "x1", "from": "r2"}))
     assert heard == []
+
+
+def test_the_online_list_names_who_has_the_app_open():
+    import guild_relay as gr
+    me = gr.GuildPeer("GUILDTEST", "r1", lambda e: None, True, True, connect=False)
+    me.game_name = "QuestGuy"
+    other = gr.GuildPeer("GUILDTEST", "r2", lambda e: None, True, True, connect=False)
+    other.game_name = "Bewitching"
+    assert other.hello()["game"] == "Bewitching" and "login" not in other.hello()
+    me.heard(other.seal.seal({**other.hello(), "id": "h1", "from": "r2"}), now=1000.0)
+    me.heard(other.seal.seal({"t": "hi", "share": True, "tab": True, "id": "h2", "from": "r3"}), now=1000.0)  # an older app
+    assert me.online(now=1010.0) == ["QuestGuy", "?", "Bewitching"]
+    assert me.online(now=1200.0) == ["QuestGuy"]  # gone quiet for over 90 s
