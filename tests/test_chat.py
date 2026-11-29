@@ -616,3 +616,13 @@ def test_settings_live_per_user_and_old_ones_carry_over(tmp_path, monkeypatch):
     old.write_text(json.dumps({"twitch_channel": "other"}), encoding="utf-8")  # an old copy run again later
     again = mc.load_settings()
     assert again["twitch_channel"] == "somechannel" and again["twitch_on"] is True
+
+
+def test_buddy_chat_names_with_the_new_empty_brackets():
+    import customclassic_chat as mc
+    for text in ("[03:58] Bewitching() : great for uncs like me :3", "[03:57]Bewitching(): click",
+                 "[04:01]Ensnaring0): on", "[03:57] Bewitching ( ) : hi"):
+        p = mc.parse(text)
+        assert p and p["name"] in ("Bewitching", "Ensnaring"), text
+    assert mc.parse("[10:00] Player10 : hi")["name"] == "Player10"
+    assert mc.parse("[10:00] Player10() : hi")["name"] == "Player10"
