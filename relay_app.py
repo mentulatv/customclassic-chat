@@ -362,4 +362,11 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:  # without a console a crash would vanish: keep it, and say where
+        import traceback
+        DIR.mkdir(parents=True, exist_ok=True)
+        (DIR / "crash.log").write_text(traceback.format_exc(), encoding="utf-8")
+        ctypes.windll.user32.MessageBoxW(None, f"{APP} stopped because of an error. The details are in "
+                                         f"{DIR / 'crash.log'}.", APP, 0x40)
