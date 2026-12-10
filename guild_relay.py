@@ -566,7 +566,7 @@ class GuildPeer:
 def join_text(key: str) -> str:
     return (f"To bring your guild chat here and this channel into your game overlay: in CustomClassic Chat, "
             f"Settings → Guild ↔ Discord, enter the guild code **{key}**, then tick what you want to share "
-            f"or see.")
+            f"or see. Or share guild chat from your browser: <https://customclassic.chat/relay#{key}>")
 
 
 def check_bot(token: str, channel_id: str) -> str:
