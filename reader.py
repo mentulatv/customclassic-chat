@@ -39,7 +39,7 @@ WHISPER = re.compile(r"^\W{0,3}(?:\[\s?\d{1,2}\s?[:.;]\s?\d{2}\s?\]\s*)?[A-Za-z0
 REREAD_BELOW = 0.8  # lines read with less confidence get their row OCR'd again on its own
 PADDING = re.compile(r"[@QqO0④α~=*#$\-]{6,}")  # spacers padding a line out (@@@@@@, read as @QQ@④Q too)
 
-GUILD_CONFIRMED = False  # the guild colour below is a stand-in until the game has guild chat
+GUILD_CONFIRMED = True  # the guild colour below is the game's own (measured 2026-12-10)
 FIND_SCALE = 1.5  # zoom for finding the chat box in the lower game window (reading the chat itself uses `scale`)
 OCR_THREADS = 2  # cores text recognition uses at once by default (see ocr_threads)
 
@@ -53,10 +53,8 @@ COLORS = {  # the text colour of each chat type; a type may list several
     "item_megaphone": [[9, 69, 76], [70, 39, 6]],
     "super_megaphone": [119, 0, 66],
     "buddy_guild": [255, 153, 0],
-    # guild chat: not in the game yet. Until it is, this is old MapleStory's guild purple, measured from
-    # old screenshots (so only roughly): guild chat in that colour is picked up as soon as it shows up.
-    # When it's out, measure the real one and set GUILD_CONFIRMED (or set guild in config.toml).
-    "guild": [200, 180, 255],
+    # guild chat: Classic World's lilac, measured 2026-12-10 (old MapleStory's purple was the stand-in)
+    "guild": [225, 172, 254],
     "whisper": [0, 255, 0],
     "notice": [[255, 175, 175], [255, 255, 0]],  # system text: pink, yellow
     "general": [255, 255, 255],  # map chat
