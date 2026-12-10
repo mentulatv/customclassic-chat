@@ -18,6 +18,8 @@ if not exist build mkdir build
   --exclude-module matplotlib --exclude-module pandas --exclude-module scipy --exclude-module setuptools ^
   --hidden-import pystray._win32 relay_app.py || (pause & exit /b 1)
 del /q "dist\CustomClassicRelay\_internal\cv2\opencv_videoio_ffmpeg*.dll" 2>nul
+rem the portable copy: one folder with everything in it (unzipped, it runs from its own folder)
+powershell -NoProfile -Command "Compress-Archive -Force -Path dist\CustomClassicRelay -DestinationPath dist\CustomClassicRelay-win64.zip"
 set ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe
 if not exist "%ISCC%" set ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe
 if not exist "%ISCC%" (echo Inno Setup 6 isn't installed & pause & exit /b 1)
@@ -25,4 +27,4 @@ if not exist "%ISCC%" (echo Inno Setup 6 isn't installed & pause & exit /b 1)
 for /f %%v in ('.venv\Scripts\python.exe -c "import updates; print(updates.VERSION)"') do set VERSION=%%v
 "%ISCC%" /Q /DAppVersion=%VERSION% installer\CustomClassicRelay.iss || (pause & exit /b 1)
 echo.
-echo Built dist\CustomClassicRelay-setup.exe
+echo Built dist\CustomClassicRelay-setup.exe and dist\CustomClassicRelay-win64.zip
