@@ -105,6 +105,26 @@ def same_ink(a, b) -> bool:
     return lit > 0 and int((a ^ b).sum()) / lit < 0.12
 
 
+def scrolled(before, now, line: float):
+    """How many pixels the chat moved up between two pictures of it (int16 RGB), read as a whole: the
+    lines still there sit the same, a whole number of lines higher. None when no move fits clearly
+    (the map behind the see-through chat moved too, or a whole chat of new lines came)."""
+    import numpy as np
+    if before is None or before.shape != now.shape:
+        return None
+    h, fits = now.shape[0], []
+    for n in range(int(h / line)):
+        s = round(n * line)
+        if h - s < line * 1.5:
+            break
+        fits.append((float((np.abs(now[:h - s] - before[s:]).max(axis=2) > 60).mean()), s))
+    if len(fits) < 2:
+        return None
+    fits.sort()
+    (best, s), (second, _) = fits[0], fits[1]
+    return s if best < 0.01 and second > best * 3 + 0.01 else None
+
+
 class SeenInk:
     """Guild lines already shared, by their look (for 20 minutes)."""
 
@@ -202,8 +222,8 @@ class Relay:
                 changed = base is None or base.shape != arr.shape or mc.chat_changed(base, arr)
                 self.state["game"] = "Reading the game's chat"
                 if changed:
-                    base = arr
-                    self.read_guild(np.asarray(crop), line, now)
+                    before, base = base, arr
+                    self.read_guild(np.asarray(crop), line, now, before)
                 if now - last_name >= (NAME_KNOWN_S if self.state["found_name"] else NAME_S):
                     last_name = now
                     name = self.read_name(img, region)
@@ -222,13 +242,16 @@ class Relay:
         if cap:
             cap.stop()
 
-    def read_guild(self, rgb, line: float, now: float) -> None:
+    def read_guild(self, rgb, line: float, now: float, before=None) -> None:
         """The guild lines in a picture of the chat: read with only its lilac kept, so no other chat
         type and none of the scene behind is there to read (a wrapped line joins the one above)."""
         from PIL import Image
         mask = lilac(rgb)
         if int((mask > 0).sum()) < 30:
             return  # no guild chat in view
+        import numpy as np
+        moved = scrolled(before, rgb.astype(np.int16), line)  # the chat as a whole: which lines were there last time
+        old_mask = lilac(before) if moved is not None else None
         pic = Image.fromarray(mask).convert("RGB")
         lines = core.merge_wrapped(mc.trim_scene(self.reader.read(pic), line), pic.height, pic.width)
         for ln in lines:
@@ -237,6 +260,9 @@ class Relay:
             if not p or not p.get("time") or not WORD.search(p["body"]):
                 continue
             look = ink(mask, ln.top, ln.bottom)
+            if old_mask is not None and same_ink(look, ink(old_mask, ln.top + moved, ln.bottom + moved)):
+                self.seen_ink.add(look, now)  # the same line was on screen at the last read, just lower: not new
+                continue
             if self.seen_ink.seen(look, now):  # moved up the chat and read differently ("(all" / "y (ll")
                 continue
             self.seen_ink.add(look, now)

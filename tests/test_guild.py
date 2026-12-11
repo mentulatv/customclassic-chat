@@ -164,3 +164,14 @@ def test_relay_knows_a_line_that_moved_up():
     assert not relay_app.same_ink(a, other)
     seen = relay_app.SeenInk(); seen.add(a, 0)
     assert seen.seen(b, 10) and not seen.seen(other, 10) and not seen.seen(b, 20 * 60 + 1)
+
+
+def test_relay_follows_the_chat_scrolling():
+    import numpy as np
+    import relay_app
+    rng = np.random.default_rng(1)
+    scene = rng.integers(0, 255, (16 * 8, 200, 3)).astype(np.int16)  # 8 rows of "text", each 16 px
+    moved_up = np.concatenate([scene[32:], rng.integers(0, 255, (32, 200, 3)).astype(np.int16)])
+    assert relay_app.scrolled(scene, moved_up, 16) == 32         # two new lines
+    assert relay_app.scrolled(scene, scene, 16) == 0             # nothing moved
+    assert relay_app.scrolled(scene, rng.integers(0, 255, scene.shape).astype(np.int16), 16) is None  # all new
