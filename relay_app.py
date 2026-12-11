@@ -76,8 +76,13 @@ WORD = __import__("re").compile(r"[^\W_]{2}")  # a line that's all asterisks (ce
 def lilac(arr):
     """How close each pixel is to guild chat's lilac, 0 to 255 (light text on black, the scene gone)."""
     import numpy as np
-    d = np.abs(arr.astype(np.int16) - np.array(GUILD_RGB, dtype=np.int16)).sum(axis=2)
-    return np.clip((120 - d) * (255 / 60), 0, 255).astype(np.uint8)
+    a = arr.astype(np.int16)
+    d = np.abs(a - np.array(GUILD_RGB, dtype=np.int16)).sum(axis=2)
+    near = np.clip((90 - d) / 45, 0, 1)
+    # and it must be clearly purple, not just light: white chat over a bright map is close to lilac by distance alone
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    purple = np.clip((np.minimum(b - g, (r - g) * 1.5) - 40) / 25, 0, 1)
+    return (near * purple * 255).astype(np.uint8)
 
 
 

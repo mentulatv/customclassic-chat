@@ -136,3 +136,12 @@ def test_the_online_list_names_who_has_the_app_open():
     me.heard(other.seal.seal({"t": "hi", "share": True, "tab": True, "id": "h2", "from": "r3"}), now=1000.0)  # an older app
     assert me.online(now=1010.0) == ["QuestGuy", "?", "Bewitching"]
     assert me.online(now=1200.0) == ["QuestGuy"]  # gone quiet for over 90 s
+
+
+def test_relay_mask_keeps_only_purple():
+    import numpy as np
+    import relay_app
+    px = np.array([[[225, 172, 254], [255, 255, 255], [230, 230, 230], [200, 200, 215], [255, 220, 0]]], dtype=np.uint8)
+    m = relay_app.lilac(px)[0]
+    assert m[0] == 255           # guild lilac
+    assert (m[1:] == 0).all()    # white, grey-white, bluish white, yellow notice
