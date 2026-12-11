@@ -85,6 +85,41 @@ def lilac(arr):
     return (near * purple * 255).astype(np.uint8)
 
 
+def ink(mask, top: int, bottom: int):
+    """A line's look on the mask: its lit pixels, cut to where they are. The scene is gone from the mask,
+    so a line the chat only moved up looks the same however text recognition reads it the second time."""
+    import numpy as np
+    rows = mask[max(0, top - 2):bottom + 2] > 100
+    ys, xs = np.nonzero(rows)
+    return rows[ys.min():ys.max() + 1, xs.min():xs.max() + 1] if len(ys) else None
+
+
+def same_ink(a, b) -> bool:
+    """The same line drawn twice: about the same size, and nearly all of its lit pixels in the same places."""
+    import numpy as np
+    if a is None or b is None or abs(a.shape[0] - b.shape[0]) > 2 or abs(a.shape[1] - b.shape[1]) > 3:
+        return False
+    h, w = min(a.shape[0], b.shape[0]), min(a.shape[1], b.shape[1])
+    a, b = a[:h, :w], b[:h, :w]
+    lit = int((a | b).sum())
+    return lit > 0 and int((a ^ b).sum()) / lit < 0.12
+
+
+class SeenInk:
+    """Guild lines already shared, by their look (for 20 minutes)."""
+
+    def __init__(self, minutes: float = 20, keep: int = 300):
+        self.minutes, self.keep, self.items = minutes, keep, []
+
+    def seen(self, look, now: float) -> bool:
+        self.items = [(t, x) for t, x in self.items if now - t < self.minutes * 60][-self.keep:]
+        return any(same_ink(look, x) for _, x in self.items)
+
+    def add(self, look, now: float) -> None:
+        if look is not None:
+            self.items.append((now, look))
+
+
 
 
 class Relay:
@@ -97,6 +132,7 @@ class Relay:
         self.state = {"game": "Looking for the game…", "region": None, "read": 0, "found_name": False}
         self.reader = core.Reader(core.Config.load())
         self.dedupe = mc.Dedupe()
+        self.seen_ink = SeenInk()
         threading.Thread(target=self.run, daemon=True).start()
 
     # the guild ----------------------------------------------------------------------
@@ -198,7 +234,13 @@ class Relay:
         for ln in lines:
             text = ln.text.replace("：", ":").replace("；", ";")
             p = mc.parse(text)
-            if not p or not p.get("time") or not WORD.search(p["body"]) or not self.dedupe.is_new(text, now):
+            if not p or not p.get("time") or not WORD.search(p["body"]):
+                continue
+            look = ink(mask, ln.top, ln.bottom)
+            if self.seen_ink.seen(look, now):  # moved up the chat and read differently ("(all" / "y (ll")
+                continue
+            self.seen_ink.add(look, now)
+            if not self.dedupe.is_new(text, now):
                 continue
             self.state["read"] += 1
             if self.peer:

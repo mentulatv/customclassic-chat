@@ -145,3 +145,22 @@ def test_relay_mask_keeps_only_purple():
     m = relay_app.lilac(px)[0]
     assert m[0] == 255           # guild lilac
     assert (m[1:] == 0).all()    # white, grey-white, bluish white, yellow notice
+
+
+def test_relay_knows_a_line_that_moved_up():
+    import numpy as np
+    from PIL import Image, ImageDraw
+    import relay_app
+    def chat(rows):
+        img = Image.new("L", (300, 60)); d = ImageDraw.Draw(img)
+        for y, text in rows:
+            d.text((4, y), text, fill=255)
+        return np.asarray(img)
+    first = chat([(40, "[05:32] QuestGuy : (all")])
+    moved = chat([(24, "[05:32] QuestGuy : (all"), (40, "[05:33] Other : hello")])
+    a, b = relay_app.ink(first, 40, 52), relay_app.ink(moved, 24, 36)
+    other = relay_app.ink(moved, 40, 52)
+    assert relay_app.same_ink(a, b)
+    assert not relay_app.same_ink(a, other)
+    seen = relay_app.SeenInk(); seen.add(a, 0)
+    assert seen.seen(b, 10) and not seen.seen(other, 10) and not seen.seen(b, 20 * 60 + 1)
