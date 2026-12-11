@@ -175,3 +175,19 @@ def test_relay_follows_the_chat_scrolling():
     assert relay_app.scrolled(scene, moved_up, 16) == 32         # two new lines
     assert relay_app.scrolled(scene, scene, 16) == 0             # nothing moved
     assert relay_app.scrolled(scene, rng.integers(0, 255, scene.shape).astype(np.int16), 16) is None  # all new
+
+
+def test_readings_placed_by_the_line_above_are_one_message():
+    import guild_relay as g
+    m = g.Matcher()
+    above = "05:27 Cins: O"
+    assert m.add("a", {"stamp": "05:32", "speaker": "QuestGuy", "text": "(all", "kind": "guild", "after": above}, 0)
+    # another member over another map reads it worse, but after the same line: the same message
+    m.add("b", {"stamp": "05:32", "speaker": "Questuy", "text": "y (ll", "kind": "guild", "after": above}, 0.5)
+    # without that context it would have been a second message
+    m.add("c", {"stamp": "05:32", "speaker": "QuestGuy", "text": "y (ll", "kind": "guild"}, 0.6)
+    # a different line by the same speaker in the same minute stays its own message
+    m.add("a", {"stamp": "05:32", "speaker": "QuestGuy", "text": "brb going to town", "kind": "guild", "after": above}, 0.7)
+    due = m.due(10)
+    assert [(set(p.versions), sorted(p.readers)) for p in due] == [
+        ({"(all", "y (ll"}, ["a", "b"]), ({"y (ll"}, ["c"]), ({"brb going to town"}, ["a"])]

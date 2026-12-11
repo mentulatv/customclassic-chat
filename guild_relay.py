@@ -56,6 +56,9 @@ SOURCES = [("guild", "Guild chat")]  # the only chat ever shared
 HOLD = 3.0  # seconds every app waits for the other members' readings of a message
 KEEP = 900  # seconds a posted message is remembered, so late readings of it are dropped
 SAME_TEXT, SAME_NAME = 88, 80  # how alike two readings must be (0-100) to be one message
+# ... or, read after the same guild line (the one above it in the chat), only this alike: the line above
+# places it, so a short line read two ways over different maps ("(all" / "y (ll") is still one message
+SAME_IN_CONTEXT = 60
 DISCORD_API = "https://discord.com/api/v10"
 
 
@@ -128,7 +131,10 @@ def relay_line(msg: dict, source: str = "guild") -> dict | None:
         return None
     if not msg.get("stamp") or not msg.get("name") or not msg.get("body"):
         return None
-    return {"stamp": msg["stamp"], "speaker": msg["name"][:20], "text": msg["body"][:300], "kind": source}
+    line = {"stamp": msg["stamp"], "speaker": msg["name"][:20], "text": msg["body"][:300], "kind": source}
+    if msg.get("after"):  # the guild line above it in the chat, as this reader read it
+        line["after"] = msg["after"][:120]
+    return line
 
 
 def clean(text: str) -> str:
@@ -153,6 +159,7 @@ class Pending:
     first: float
     versions: Counter = field(default_factory=Counter)  # each reading's text, how many saw it so
     readers: set = field(default_factory=set)
+    afters: set = field(default_factory=set)  # the line above it, as each reader read it
 
     def best(self) -> str:
         """What most readers saw; among equals, fewer misreadings, then the longest (not cut off)."""
@@ -162,13 +169,17 @@ class Pending:
         """Who posts it: the lowest id among those who read it. Every app works it out alike."""
         return min(self.readers)
 
-    def same(self, stamp: str, speaker: str, text: str, kind: str) -> bool:
+    def same(self, stamp: str, speaker: str, text: str, kind: str, after: str = "") -> bool:
         if self.stamp != stamp or self.kind != kind:
             return False
         if self.speaker.lower() != speaker.lower() and fuzz.ratio(self.speaker.lower(), speaker.lower()) < SAME_NAME:
             return False
         best = self.versions.most_common(1)[0][0]
-        return text == best or fuzz.ratio(best.lower(), text.lower()) >= SAME_TEXT
+        alike = 100.0 if text == best else fuzz.ratio(best.lower(), text.lower())
+        if alike >= SAME_TEXT:
+            return True
+        return bool(after) and alike >= SAME_IN_CONTEXT and any(
+            a == after or fuzz.ratio(a.lower(), after.lower()) >= SAME_TEXT for a in self.afters)
 
 
 class Matcher:
@@ -183,17 +194,20 @@ class Matcher:
     def add(self, reader: str, line: dict, now: float) -> bool:
         """One member's reading; False when it's of a message already decided."""
         stamp, speaker, text, kind = line["stamp"], line["speaker"].strip()[:20], clean(line["text"]), line["kind"]
+        after = clean(line["after"])[:120] if isinstance(line.get("after"), str) else ""
         if not stamp or not speaker or not text:
             return False
         with self.lock:
             while self.posted and now - self.posted[0][1] > KEEP:
                 self.posted.popleft()
-            if any(p.same(stamp, speaker, text, kind) for p, _ in self.posted):
+            if any(p.same(stamp, speaker, text, kind, after) for p, _ in self.posted):
                 return False
-            hit = next((p for p in self.pending if p.same(stamp, speaker, text, kind)), None)
+            hit = next((p for p in self.pending if p.same(stamp, speaker, text, kind, after)), None)
             if hit is None:
                 hit = Pending(stamp, speaker, kind, now)
                 self.pending.append(hit)
+            if after:
+                hit.afters.add(after)
             if reader not in hit.readers:
                 hit.readers.add(reader)
                 hit.versions[text] += 1

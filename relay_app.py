@@ -254,11 +254,13 @@ class Relay:
         old_mask = lilac(before) if moved is not None else None
         pic = Image.fromarray(mask).convert("RGB")
         lines = core.merge_wrapped(mc.trim_scene(self.reader.read(pic), line), pic.height, pic.width)
+        above = ""  # the guild line above, as read: where this one sits, for matching other members' readings
         for ln in lines:
             text = ln.text.replace("：", ":").replace("；", ";")
             p = mc.parse(text)
             if not p or not p.get("time") or not WORD.search(p["body"]):
                 continue
+            after, above = above, f'{p["time"]} {p["name"]}: {p["body"]}'[:120]
             look = ink(mask, ln.top, ln.bottom)
             if old_mask is not None and same_ink(look, ink(old_mask, ln.top + moved, ln.bottom + moved)):
                 self.seen_ink.add(look, now)  # the same line was on screen at the last read, just lower: not new
@@ -270,7 +272,7 @@ class Relay:
                 continue
             self.state["read"] += 1
             if self.peer:
-                self.peer.send({"kind": "guild", "name": p["name"], "body": p["body"], "stamp": p["time"]})
+                self.peer.send({"kind": "guild", "name": p["name"], "body": p["body"], "stamp": p["time"], "after": after})
 
     def read_name(self, img, region: dict) -> str:
         """The character's name, from the status bar under the chat (as CustomClassic Chat reads it)."""

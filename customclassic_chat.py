@@ -3376,7 +3376,11 @@ class ChatPanel:
                     if data.get("padded") not in self.log.hide_padded:  # left out: no alerts either
                         self.watched(data)
                     if self.relay and not self.demo:
-                        self.relay.send(data)  # guild chat only, and only once joined
+                        if data["kind"] == "guild":  # with the guild line read before it: where it sits in the chat
+                            self.relay.send({**data, "after": getattr(self, "guild_above", "")})
+                            self.guild_above = f'{data.get("stamp", "")} {data["name"]}: {data["body"]}'[:120]
+                        else:
+                            self.relay.send(data)  # guild chat only, and only once joined
                     self.log.add(data)
                     for p in self.overlay_panes():
                         if p.log is not self.log:
