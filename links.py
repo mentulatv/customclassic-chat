@@ -18,7 +18,7 @@ SITES = ["discord.com", "discordapp.com",
          "reddit.com", "redd.it", "imgur.com", "github.com", "x.com", "twitter.com", "bsky.app",
          "tiktok.com", "instagram.com", "google.com", "forms.gle", "wikipedia.org",
          "nexon.com", "nexon.net", "maplestory.wiki", "steampowered.com", "steamcommunity.com",
-         "customclassic.chat"]
+         "customclassic.chat", "mscw.chat"]
 TRUSTED = INVITE_HOSTS + SITES
 
 

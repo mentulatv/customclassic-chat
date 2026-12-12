@@ -2,7 +2,7 @@
 its chat by itself (no "share window" prompt), reads only when the chat shows guild chat's colour (so
 the rest of the chat costs next to nothing), and passes guild lines to the guild (guild_relay.py),
 whose apps take turns posting them to the guild's Discord channel. Built from the same code as
-CustomClassic Chat; downloaded from customclassic.chat/relay.html.
+CustomClassic Chat; downloaded from mscw.chat.
 
 It reads with CustomClassic Chat's own text recognition, on a picture of the chat with only guild
 chat's lilac kept, light on black (the chat is see-through: the scene behind garbles letters). What it
