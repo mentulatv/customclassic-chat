@@ -1,4 +1,4 @@
-"""The installer's pictures, drawn from the app's own icon (build.bat runs it):
+"""The installer's pictures, drawn from the app's own icon (Bub, pixel art: brand.py) (build.bat runs it):
 
     python installer/wizard_images.py OUT_DIR
 
@@ -14,7 +14,7 @@ from customclassic_chat import icon_image  # noqa: E402
 
 TALL = [(164, 314), (192, 386), (246, 459), (273, 556), (328, 604), (410, 797)]
 SMALL = [(55, 55), (64, 68), (83, 80), (92, 97), (110, 106), (138, 140)]
-TOP, BOTTOM = (23, 42, 77), (47, 85, 151)  # the bubble's blue, darker at the top
+TOP, BOTTOM = (11, 17, 32), (27, 37, 71)  # the site's night navy, lighter toward the bottom
 
 
 def font(size):
@@ -35,8 +35,8 @@ def tall(w, h):
     n = round(w * 0.7)
     icon = icon_image(n)
     img.paste(icon, ((w - n) // 2, round(h * 0.22)), icon)
-    for text, size, y, colour in (("mscw", 0.13, 0.22 + 0.7 * w / h + 0.06, "#ffffff"),
-                                  (".chat", 0.13, 0.22 + 0.7 * w / h + 0.13, "#f28c28")):
+    for text, size, y, colour in (("mscw", 0.13, 0.22 + 0.7 * w / h + 0.06, "#fff3d6"),
+                                  (".chat", 0.13, 0.22 + 0.7 * w / h + 0.13, "#e8402a")):
         f = font(round(w * size))
         d.text(((w - d.textlength(text, font=f)) / 2, h * y), text, font=f, fill=colour)
     return img

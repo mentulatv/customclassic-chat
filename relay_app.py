@@ -419,7 +419,7 @@ def main() -> None:
         import pystray
         menu = pystray.Menu(pystray.MenuItem("Show", lambda: events.put("show"), default=True),
                             pystray.MenuItem("Quit", lambda: events.put("quit")))
-        tray = pystray.Icon("CustomClassicRelay", mc.icon_image(32), APP, menu)
+        tray = pystray.Icon("CustomClassicRelay", mc.tray_image(), APP, menu)
         tray.run_detached()
         root.protocol("WM_DELETE_WINDOW", hide)  # closing it keeps it running, in the tray
     except Exception:

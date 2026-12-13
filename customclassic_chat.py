@@ -1026,29 +1026,19 @@ def make_chime(path: Path, notes, volume: float) -> None:
         w.writeframes(b"".join(struct.pack("<h", int(s / peak * volume * 32767)) for s in samples))
 
 
-# a generic maple leaf on a 100x100 grid (stem at the bottom), symmetric about x = 50
-LEAF_RIGHT = [(50, 4), (57, 19), (64, 15), (61, 37), (74, 25), (77, 32), (90, 29), (85, 44), (94, 50), (72, 64),
-              (75, 72), (54, 69), (54, 90)]
-LEAF = LEAF_RIGHT + [(100 - x, y) for x, y in reversed(LEAF_RIGHT)]
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
-def icon_image(size: int = 64):
-    """The app's icon: a maple leaf on the blue chat bubble (no initials since the rename to mscw.chat). Drawn four
-    times larger and shrunk, for smooth edges."""
-    from PIL import Image, ImageDraw
-    k = 4
-    s = size * k / 64
-    img = Image.new("RGBA", (size * k, size * k), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.polygon([(12.5 * s, 46 * s), (8.5 * s, 63.5 * s), (32 * s, 47.5 * s)], fill="#9db1d3")  # the tail's outline
-    d.rounded_rectangle((2 * s, 5 * s, 62 * s, 50 * s), radius=12 * s, fill="#2f5597", outline="#9db1d3",
-                        width=max(1, round(2 * s)))
-    d.polygon([(14 * s, 45 * s), (10.5 * s, 60 * s), (29.5 * s, 47 * s)], fill="#2f5597")  # bubble and tail: one shape
-    x0, y0, x1, y1 = 12 * s, 7.5 * s, 52 * s, 47.5 * s
-    d.polygon([(x0 + (x1 - x0) * x / 100, y0 + (y1 - y0) * y / 100) for x, y in LEAF], fill="#f28c28",
-              outline="#b44d12", width=max(1, round(1.2 * s)))
-    return img.resize((size, size), Image.LANCZOS)
+def icon_image(size: int = 64, state: str = "live"):
+    """The app's icon: Bub, the mscw.chat mascot (brand.py), crisp at every size."""
+    import brand
+    return brand.icon(size, state)
+
+
+def tray_image(state: str = "live"):
+    """For the tray: the 16 px Bub at 2x, so Windows shrinking it to 16 (or keeping 32) stays sharp."""
+    import brand
+    return brand.sprite(brand.MARK16, state, 2)
 
 
 def save_icon(path: Path) -> Path:
@@ -1117,7 +1107,7 @@ def start_tray(app):
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit", send("hotkey", HK_QUIT)),
     )
-    icon = pystray.Icon("CustomClassicChat", icon_image(32), "mscw.chat Full Chat", menu)  # the tray shows it small
+    icon = pystray.Icon("CustomClassicChat", tray_image(), "mscw.chat Full Chat", menu)  # the tray shows it small
     threading.Thread(target=icon.run, daemon=True).start()
     return icon
 
