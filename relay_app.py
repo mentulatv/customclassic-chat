@@ -30,6 +30,8 @@ APP = "CustomClassic Relay"
 DIR = Path(os.environ["APPDATA"]) / APP if os.environ.get("APPDATA") else mc.HERE
 SETTINGS = DIR / "relay.json"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+SETUP = f"https://github.com/{updates.REPO}/releases/latest/download/CustomClassicRelay-setup.exe"
+UPDATE_EVERY_MS = 6 * 3600 * 1000  # how often GitHub is asked for a newer version (and 15 s after starting)
 LOOK_S, FIND_S = 0.4, 1.5                      # a new picture; where the chat is (from its scrollbar's pixels)
 NAME_S, NAME_KNOWN_S = 10.0, 300.0             # the character's name: looked for, then now and then
 GUILD_RGB = (225, 172, 254)                    # guild chat's lilac: no pixels of it, nothing to read
@@ -382,6 +384,34 @@ def main() -> None:
             tray.stop()
         root.destroy()
 
+    # a newer version on GitHub: a bar above the buttons, and a note from the tray icon (once)
+    update_bar = tk.Frame(root, bg="#2d4a8a")
+    update_text = tk.Label(update_bar, bg="#2d4a8a", fg="white", font=("Segoe UI", 9), anchor="w", justify="left",
+                           wraplength=270)
+    update_text.pack(side="left", padx=(10, 6), pady=6)
+
+    def get_update():
+        import webbrowser
+        webbrowser.open(SETUP)
+    button(update_bar, "Download", get_update, primary=True).pack(side="right", padx=6, pady=6)
+
+    def check_updates():
+        threading.Thread(target=updates.check, args=(events.put,), daemon=True).start()
+        root.after(UPDATE_EVERY_MS, check_updates)
+    root.after(15000, check_updates)
+
+    def offer_update(version: str):
+        if update_text.cget("text").startswith(f"Version {version} "):
+            return
+        update_text.configure(text=f"Version {version} is out (you have {updates.VERSION}). Download it, quit this "
+                                   f"relay, then run the installer.")
+        update_bar.grid(row=11, column=0, columnspan=3, sticky="we", pady=(10, 0))
+        if tray:
+            try:
+                tray.notify(f"Version {version} is out: open the relay to download it.", APP)
+            except Exception:
+                pass
+
     button(bottom, "Quit", quit_app).pack(side="right")
     button(bottom, "Hide to tray", hide).pack(side="right", padx=(0, 6))
     try:
@@ -426,6 +456,8 @@ def main() -> None:
             elif what == "quit":
                 quit_app()
                 return
+            elif isinstance(what, tuple) and what[0] == "update":
+                offer_update(what[1][0])
         show()
         root.after(1000, tick)
 
