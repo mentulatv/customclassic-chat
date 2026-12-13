@@ -396,7 +396,7 @@ def main() -> None:
     button(update_bar, "Download", get_update, primary=True).pack(side="right", padx=6, pady=6)
 
     def check_updates():
-        threading.Thread(target=updates.check, args=(events.put,), daemon=True).start()
+        threading.Thread(target=updates.check, args=(events.put,), kwargs={"kind": "relay"}, daemon=True).start()
         root.after(UPDATE_EVERY_MS, check_updates)
     root.after(15000, check_updates)
 
