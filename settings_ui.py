@@ -102,7 +102,7 @@ class SettingsWindow:
     def __init__(self, app):
         self.app, self.opts = app, app.opts
         top = self.top = tk.Toplevel(app.root)
-        top.title("CustomClassic Chat settings")
+        top.title("mscw.chat Full Chat settings")
         top.configure(bg=BG)
         top.resizable(False, False)
         top.attributes("-topmost", True)
@@ -264,7 +264,7 @@ class SettingsWindow:
     def chat(self, page) -> None:
         app, opts = self.app, self.opts
         from customclassic_chat import PADDED_KINDS
-        c = card(page, "Time stamps", "Time stamps come from CustomClassic Chat's own clock.")
+        c = card(page, "Time stamps", "Time stamps come from this app's own clock.")
         stamps = tk.StringVar(value=opts["timestamps"])
         row = tk.Frame(c, bg=CARD)
         row.pack(fill="x")

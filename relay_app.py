@@ -1,4 +1,4 @@
-"""CustomClassic Relay: the guild relay alone, as a small Windows tray app. It finds the game's window and
+"""mscw.chat Relay (formerly CustomClassic Relay): the guild relay alone, as a small Windows tray app. It finds the game's window and
 its chat by itself (no "share window" prompt), reads only when the chat shows guild chat's colour (so
 the rest of the chat costs next to nothing), and passes guild lines to the guild (guild_relay.py),
 whose apps take turns posting them to the guild's Discord channel. Built from the same code as
@@ -26,8 +26,9 @@ import guild_relay
 import reader as core
 import updates
 
-APP = "CustomClassic Relay"
-DIR = Path(os.environ["APPDATA"]) / APP if os.environ.get("APPDATA") else mc.HERE
+APP = "mscw.chat Relay"  # its name, as the player sees it
+OLD_NAME = "CustomClassic Relay"  # its name until 2.1.17: still its settings folder and its autostart entry
+DIR = Path(os.environ["APPDATA"]) / OLD_NAME if os.environ.get("APPDATA") else mc.HERE
 SETTINGS = DIR / "relay.json"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 SETUP = f"https://github.com/{updates.REPO}/releases/latest/download/CustomClassicRelay-setup.exe"
@@ -53,7 +54,7 @@ def starts_with_windows() -> bool:
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
-            winreg.QueryValueEx(k, APP)
+            winreg.QueryValueEx(k, OLD_NAME)
             return True
     except OSError:
         return False
@@ -63,10 +64,10 @@ def start_with_windows(on: bool) -> None:
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if on:
-            winreg.SetValueEx(k, APP, 0, winreg.REG_SZ, f'"{sys.executable}" --tray')
+            winreg.SetValueEx(k, OLD_NAME, 0, winreg.REG_SZ, f'"{sys.executable}" --tray')
         else:
             try:
-                winreg.DeleteValue(k, APP)
+                winreg.DeleteValue(k, OLD_NAME)
             except OSError:
                 pass
 

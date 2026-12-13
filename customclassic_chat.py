@@ -1034,9 +1034,9 @@ ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
 def icon_image(size: int = 64):
-    """The app's icon: a maple leaf on the blue chat bubble, with "CC" under it from 48 pixels up
-    (smaller, the letters would only blur). Drawn four times larger and shrunk, for smooth edges."""
-    from PIL import Image, ImageDraw, ImageFont
+    """The app's icon: a maple leaf on the blue chat bubble (no initials since the rename to mscw.chat). Drawn four
+    times larger and shrunk, for smooth edges."""
+    from PIL import Image, ImageDraw
     k = 4
     s = size * k / 64
     img = Image.new("RGBA", (size * k, size * k), (0, 0, 0, 0))
@@ -1045,27 +1045,14 @@ def icon_image(size: int = 64):
     d.rounded_rectangle((2 * s, 5 * s, 62 * s, 50 * s), radius=12 * s, fill="#2f5597", outline="#9db1d3",
                         width=max(1, round(2 * s)))
     d.polygon([(14 * s, 45 * s), (10.5 * s, 60 * s), (29.5 * s, 47 * s)], fill="#2f5597")  # bubble and tail: one shape
-    letters = size >= 48
-    x0, y0, x1, y1 = (17 * s, 7 * s, 47 * s, 37 * s) if letters else (12 * s, 7.5 * s, 52 * s, 47.5 * s)
+    x0, y0, x1, y1 = 12 * s, 7.5 * s, 52 * s, 47.5 * s
     d.polygon([(x0 + (x1 - x0) * x / 100, y0 + (y1 - y0) * y / 100) for x, y in LEAF], fill="#f28c28",
               outline="#b44d12", width=max(1, round(1.2 * s)))
-    if letters:
-        font = None
-        for name in ("segoeuib.ttf", "arialbd.ttf", "verdanab.ttf"):
-            try:
-                font = ImageFont.truetype(name, round(15 * s))
-                break
-            except OSError:
-                pass
-        font = font or ImageFont.load_default()
-        w = d.textlength("CC", font=font)
-        d.text((32 * s - w / 2, 33 * s), "CC", font=font, fill="#ffffff", stroke_width=max(1, round(0.6 * s)),
-               stroke_fill="#1d3a6b")
     return img.resize((size, size), Image.LANCZOS)
 
 
 def save_icon(path: Path) -> Path:
-    """The icon as a .ico, each size drawn for itself (the small ones without the letters)."""
+    """The icon as a .ico, each size drawn for itself."""
     path.parent.mkdir(exist_ok=True)
     images = {n: icon_image(n) for n in ICON_SIZES}
     images[256].save(path, format="ICO", sizes=[(n, n) for n in ICON_SIZES],
@@ -1087,11 +1074,11 @@ def login_listener(events: queue.Queue) -> None:
             claims = guild_relay.check_login(token) if url.path == "/login" else None
             if claims:
                 events.put(("login", token))
-                text = (f"CustomClassic Chat is logged in as {claims['name']}. You can close this tab and type in "
+                text = (f"mscw.chat Full Chat is logged in as {claims['name']}. You can close this tab and type in "
                         "the Guild tab.")
             else:
                 text = "That link isn't a working login (it may have run out). Type /chatlink in Discord for a new one."
-            page = ("<!doctype html><meta charset=utf-8><title>CustomClassic Chat</title>"
+            page = ("<!doctype html><meta charset=utf-8><title>mscw.chat Full Chat</title>"
                     "<body style='font:16px Segoe UI,sans-serif;background:#111827;color:#eef3fb;padding:40px'>"
                     f"<p>{text}</p>").encode()
             self.send_response(200 if claims else 400)
@@ -1130,7 +1117,7 @@ def start_tray(app):
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit", send("hotkey", HK_QUIT)),
     )
-    icon = pystray.Icon("CustomClassicChat", icon_image(32), "CustomClassic Chat", menu)  # the tray shows it small
+    icon = pystray.Icon("CustomClassicChat", icon_image(32), "mscw.chat Full Chat", menu)  # the tray shows it small
     threading.Thread(target=icon.run, daemon=True).start()
     return icon
 
@@ -2082,7 +2069,7 @@ class ChatFrame:
     def __init__(self, app, conf: dict, main: bool = False):
         overlay = app.overlay
         self.app, self.conf, self.main = app, conf, main
-        title = "CustomClassic Chat" if main else "CustomClassic Chat window"
+        title = "mscw.chat Full Chat" if main else "mscw.chat Full Chat window"
         self.front = overlay.Overlay(title, 40, 40, 400, 100, master=None if main else app.root, click_through=False)
         # the backdrop: with solid text, the backgrounds are drawn here and fade, while the window in
         # front stays solid on a see-through background. Clicks between the lines land here too.
@@ -2754,7 +2741,7 @@ class NormalChat:
         self.app, self.conf = app, conf
         conf.setdefault("panes", [])  # the panes above the window's own (top first): each its tab
         top = self.top = tk.Toplevel(app.root)
-        top.title("CustomClassic Chat")
+        top.title("mscw.chat Full Chat")
         top.configure(bg=PANEL)
         try:
             top.iconbitmap(str(app.icon_path()))
@@ -3073,7 +3060,7 @@ class ChatPanel:
                 if found:
                     self.events.put(found[0])
                 elif tell:
-                    self.events.put(("status", f"CustomClassic Chat {updates.VERSION} is the newest version."))
+                    self.events.put(("status", f"mscw.chat Full Chat {updates.VERSION} is the newest version."))
             threading.Thread(target=ask, daemon=True).start()
         if again:
             self.root.after(self.UPDATE_EVERY_MS, self.check_updates)
@@ -3562,7 +3549,7 @@ class ChatPanel:
         """A colour picker for the background (panel_bg) or one chat type's text."""
         from tkinter import colorchooser
         now = self.opts["panel_bg"] or PANEL if key == "panel_bg" else self.opts["colors"].get(key) or COLORS[key]
-        _, chosen = colorchooser.askcolor(color=now, parent=self.settings, title="CustomClassic Chat colour")
+        _, chosen = colorchooser.askcolor(color=now, parent=self.settings, title="mscw.chat Full Chat colour")
         if not chosen:
             return
         if key == "panel_bg":
@@ -3725,7 +3712,7 @@ def main(argv: list[str]) -> None:
         print_replay([Path(a) for a in argv[argv.index("--replay") + 1:] if not a.startswith("--")])
         return
     if not overlay.single_instance("CustomClassicChatOverlay"):
-        message("CustomClassic Chat is already running. Its blue speech-bubble icon is in the taskbar's notification "
+        message("mscw.chat Full Chat is already running. Its blue speech-bubble icon is in the taskbar's notification "
                 "area (bottom right, maybe behind the ^ arrow).")
         return
     overlay.dpi_aware()
@@ -3756,7 +3743,7 @@ def keep_pace() -> None:
 def message(text: str) -> None:
     """A plain Windows message box: the .exe has no console to print to."""
     import ctypes
-    ctypes.windll.user32.MessageBoxW(None, text, "CustomClassic Chat", 0x40)  # MB_ICONINFORMATION
+    ctypes.windll.user32.MessageBoxW(None, text, "mscw.chat Full Chat", 0x40)  # MB_ICONINFORMATION
 
 
 if __name__ == "__main__":
@@ -3765,4 +3752,4 @@ if __name__ == "__main__":
     except Exception:  # without a console a crash would vanish: keep it in crash.log and say so
         import traceback
         (HERE / "crash.log").write_text(traceback.format_exc(), encoding="utf-8")
-        message(f"CustomClassic Chat stopped because of an error. The details are in {HERE / 'crash.log'}.")
+        message(f"mscw.chat Full Chat stopped because of an error. The details are in {HERE / 'crash.log'}.")

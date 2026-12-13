@@ -1,4 +1,4 @@
-CustomClassic Chat is a chat filter and smega blocker for MapleStory Classic World.
+mscw.chat (formerly CustomClassic Chat) brings MapleStory Classic World guild chat to your guild's Discord.
 
 It is third-party software, not made or endorsed by Nexon.
 

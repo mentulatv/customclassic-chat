@@ -1,7 +1,8 @@
 ; The relay's installer: build_relay.bat compiles it with Inno Setup 6 (ISCC /DAppVersion=x.y.z) into
 ; dist\CustomClassicRelay-setup.exe, from dist\CustomClassicRelay (relay_app.py, PyInstaller one folder).
 ;
-; Installed into a folder of its own (%LOCALAPPDATA%\Programs\CustomClassic Relay), for this Windows user
+; Named mscw.chat Relay since 2.1.17 (CustomClassic Relay before: an update keeps its folder and settings).
+; Installed into a folder of its own (%LOCALAPPDATA%\Programs\mscw.chat Relay), for this Windows user
 ; only. Not one file to run from anywhere: run from a folder holding other programs' older Visual C++
 ; files (an unpacked game client in Downloads, say), Windows loads those instead of its own and the
 ; text recognition crashes. Its settings are in %APPDATA%\CustomClassic Relay.
@@ -9,7 +10,8 @@
 #ifndef AppVersion
   #error Pass the version: ISCC /DAppVersion=2.1.13 installer\CustomClassicRelay.iss
 #endif
-#define AppName "CustomClassic Relay"
+#define AppName "mscw.chat Relay"
+#define OldName "CustomClassic Relay"
 #define AppExe "CustomClassicRelay.exe"
 #define Source "..\dist\CustomClassicRelay"
 #define Pictures "..\build\installer"
@@ -20,7 +22,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=mentulatv
-AppPublisherURL=https://customclassic.chat/relay
+AppPublisherURL=https://mscw.chat/guild
 AppSupportURL=https://github.com/mentulatv/customclassic-chat/issues
 AppCopyright=Not made or endorsed by Nexon
 VersionInfoVersion={#AppVersion}
@@ -28,6 +30,7 @@ VersionInfoDescription={#AppName} setup
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+UsePreviousGroup=no
 DisableDirPage=yes
 DisableReadyPage=yes
 PrivilegesRequired=lowest
@@ -61,6 +64,9 @@ Source: "{#Source}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cre
 [InstallDelete]
 ; the program's folder is replaced whole on an update (nothing of the player's lives in it)
 Type: filesandordirs; Name: "{app}\_internal"
+; the shortcuts under its old name
+Type: filesandordirs; Name: "{userprograms}\{#OldName}"
+Type: files; Name: "{userdesktop}\{#OldName}.lnk"
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -72,7 +78,7 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im {#AppExe}"; Flags: runhidden; RunOnceId: "CloseRelay"
-Filename: "{sys}\reg.exe"; Parameters: "delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v ""{#AppName}"" /f"; Flags: runhidden; RunOnceId: "NoAutostart"
+Filename: "{sys}\reg.exe"; Parameters: "delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v ""{#OldName}"" /f"; Flags: runhidden; RunOnceId: "NoAutostart"
 
 [Code]
 // A running copy closes before its files are replaced.
@@ -95,7 +101,7 @@ var
 begin
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
   begin
-    Settings := ExpandConstant('{userappdata}\CustomClassic Relay');
+    Settings := ExpandConstant('{userappdata}\{#OldName}');
     if DirExists(Settings) and
        (MsgBox('Also delete your settings (your guild code)?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then
       DelTree(Settings, True, True, True);

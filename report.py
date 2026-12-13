@@ -80,7 +80,7 @@ class Report:
 
     def about(self) -> None:
         u32 = ctypes.windll.user32
-        self.say(f"CustomClassic Chat {updates.VERSION} ({'installed .exe' if getattr(sys, 'frozen', False) else 'from source'})")
+        self.say(f"mscw.chat Full Chat {updates.VERSION} ({'installed .exe' if getattr(sys, 'frozen', False) else 'from source'})")
         self.say(f"Folder: {mc.HERE}")
         try:
             probe = mc.HERE / "report.tmp"
@@ -120,7 +120,7 @@ class Report:
         if frame is None:
             self.say("Picture of the game: NONE in 8 seconds")
             self.advice.append("Windows gave no picture of the game. If the game runs as administrator, run "
-                               "CustomClassic Chat as administrator too (right-click it → Run as administrator). "
+                               "mscw.chat Full Chat as administrator too (right-click it → Run as administrator). "
                                "Fullscreen: switch the game to windowed (Alt+Enter).")
             return False
         c = self.game["client"]

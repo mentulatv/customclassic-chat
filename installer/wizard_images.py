@@ -35,8 +35,8 @@ def tall(w, h):
     n = round(w * 0.7)
     icon = icon_image(n)
     img.paste(icon, ((w - n) // 2, round(h * 0.22)), icon)
-    for text, size, y, colour in (("CustomClassic", 0.13, 0.22 + 0.7 * w / h + 0.06, "#ffffff"),
-                                  ("Chat", 0.13, 0.22 + 0.7 * w / h + 0.13, "#f28c28")):
+    for text, size, y, colour in (("mscw", 0.13, 0.22 + 0.7 * w / h + 0.06, "#ffffff"),
+                                  (".chat", 0.13, 0.22 + 0.7 * w / h + 0.13, "#f28c28")):
         f = font(round(w * size))
         d.text(((w - d.textlength(text, font=f)) / 2, h * y), text, font=f, fill=colour)
     return img

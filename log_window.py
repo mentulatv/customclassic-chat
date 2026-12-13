@@ -42,7 +42,7 @@ class LogWindow:
     def __init__(self, app):
         self.app, self.folder = app, mc.LOG_DIR
         top = self.top = tk.Toplevel(app.root)
-        top.title("CustomClassic Chat log")
+        top.title("mscw.chat Full Chat log")
         top.configure(bg=BG)
         top.geometry("900x560")
         top.attributes("-topmost", True)

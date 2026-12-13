@@ -9,7 +9,9 @@
 #ifndef AppVersion
   #error Pass the version: ISCC /DAppVersion=2.1.0 installer\CustomClassicChat.iss
 #endif
-#define AppName "CustomClassic Chat"
+; Named mscw.chat Full Chat since 2.1.17 (CustomClassic Chat before: an update keeps its folder, settings and chat log).
+#define AppName "mscw.chat Full Chat"
+#define OldName "CustomClassic Chat"
 #define AppExe "CustomClassicChat.exe"
 #define Source "..\dist\CustomClassicChat"
 #define Pictures "..\build\installer"
@@ -29,6 +31,7 @@ VersionInfoDescription={#AppName} setup
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+UsePreviousGroup=no
 DisableDirPage=auto
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -63,6 +66,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 ; the program's own files only: settings, cache and chat log are made on first run and never overwritten
 Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "\cache,\chat log,\chat.json,\config.toml,\*.bat"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[InstallDelete]
+; the shortcuts under its old name
+Type: filesandordirs; Name: "{userprograms}\{#OldName}"
+Type: files; Name: "{userdesktop}\{#OldName}.lnk"
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -129,10 +137,10 @@ begin
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
   begin
     App := ExpandConstant('{app}');
-    Settings := ExpandConstant('{userappdata}\CustomClassic Chat');  { since 2.1.4 }
+    Settings := ExpandConstant('{userappdata}\{#OldName}');  { since 2.1.4 }
     if (FileExists(App + '\chat.json') or DirExists(App + '\chat log') or DirExists(Settings)) and
        (MsgBox('Also delete your settings and chat log?' + #13#10#13#10 +
-               'Keep them if you plan to install CustomClassic Chat again.',
+               'Keep them if you plan to install {#AppName} again.',
                mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then
     begin
       DelTree(App, True, True, True);

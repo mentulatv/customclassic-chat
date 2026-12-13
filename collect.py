@@ -218,7 +218,7 @@ def main() -> None:
     import subprocess
     import tkinter as tk
     root = tk.Tk()
-    root.title("CustomClassic Chat problem report")
+    root.title("mscw.chat Full Chat problem report")
     root.configure(bg=mc.PANEL, padx=20, pady=16)
     root.resizable(False, False)
     try:
@@ -337,7 +337,7 @@ def main() -> None:
             return
         cid = state["sent"]
         status.configure(text="Uploaded. Thank you!")
-        detail.configure(text=f"Its ID is {cid}. Mention it in #bug-reports on the CustomClassic Chat Discord, "
+        detail.configure(text=f"Its ID is {cid}. Mention it in #bug-reports on the mscw.chat Discord, "
                               "with anything you'd like to add.", fg=mc.INK)
         state["send"].configure(text="Copy the ID", state="normal",
                                 command=lambda: (root.clipboard_clear(), root.clipboard_append(cid)))
