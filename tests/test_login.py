@@ -34,7 +34,7 @@ def peers(cfg=None):
     heard, said = [], []
     cfg = cfg or {"webhook": "https://discord.com/api/webhooks/123456789012/" + "a" * 40, "server_id": "555"}
     a = g.GuildPeer("ABCD-EFGH-JKLM", "pc-a", [].append, False, True, connect=False, cfg=cfg, bot_key=PUBLIC,
-                    post=lambda url, user, text: said.append((user, text)))
+                    post=lambda url, user, text, *_: said.append((user, text)))
     b = g.GuildPeer("ABCD-EFGH-JKLM", "pc-b", heard.append, False, True, connect=False, cfg=cfg, bot_key=PUBLIC)
     a.say = lambda data, retain=False, sub="chat": b.heard(a.seal.seal({**data, "id": str(time.time()), "from": "pc-a"}))
     return a, b, heard, said
@@ -57,7 +57,7 @@ def test_what_you_type_shows_once_for_you():
     shown = []
     cfg = {"webhook": "https://discord.com/api/webhooks/123456789012/" + "a" * 40, "server_id": "555"}
     a = g.GuildPeer("ABCD-EFGH-JKLM", "pc-a", shown.append, False, True, connect=False, cfg=cfg, bot_key=PUBLIC,
-                    post=lambda url, user, text: None, login=login())
+                    post=lambda url, user, text, *_: None, login=login())
     sent = []
     a.clients = [type("Broker", (), {"publish": lambda self, topic, blob, **kw: sent.append(blob)})()] * 2
     assert a.say_chat("hi") == ""

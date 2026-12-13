@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 import re
+from urllib.parse import quote
 import secrets
 import ssl
 import threading
@@ -60,6 +61,8 @@ SAME_TEXT, SAME_NAME = 88, 80  # how alike two readings must be (0-100) to be on
 # places it, so a short line read two ways over different maps ("(all" / "y (ll") is still one message
 SAME_IN_CONTEXT = 60
 DISCORD_API = "https://discord.com/api/v10"
+CLASSICRANK = "https://classicrank.com/api/v1/characters/"  # the Classic World rankings: level, job, picture
+PROFILE_KEEP = 3600  # seconds a character's ClassicRank details are kept before asking again
 
 
 # ------------------------------------------------------------------ the guild code
@@ -294,9 +297,72 @@ def webhook_name(name: str) -> str:
     return re.sub(r"(?i)discord", lambda m: m.group(0).replace("o", "ο").replace("O", "Ο"), name)[:80]
 
 
-def post_webhook(url: str, username: str, content: str) -> None:
+def fetch_profile(name: str) -> dict | None:
+    """The character's name, level, job and picture on ClassicRank (keyless: 30 asks a minute per PC); None
+    when it doesn't know the name."""
+    import httpx
+    try:
+        from updates import VERSION
+    except ImportError:
+        VERSION = "?"
+    r = httpx.get(CLASSICRANK + quote(name), params={"fields": "name,level,job,photo"}, timeout=5,
+                  headers={"User-Agent": f"CustomClassicChat/{VERSION} (+https://mscw.chat)"})
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    data = r.json().get("data") or {}
+    return data if data.get("name") else None
+
+
+class Profiles:
+    """Characters' ClassicRank details, each looked up once an hour at most, and at most 20 lookups a minute
+    (ClassicRank allows 30); a name it can't look up now goes without."""
+
+    def __init__(self, fetch=None):
+        self.fetch = fetch or fetch_profile
+        self.known: dict[str, tuple[float, dict | None]] = {}
+        self.asked: deque = deque()
+        self.lock = threading.Lock()
+
+    def get(self, name: str, now: float | None = None) -> dict | None:
+        name = name.strip()
+        if not re.fullmatch(r"[A-Za-z0-9]{2,13}", name):  # not a character name (or a misread one)
+            return None
+        now = time.time() if now is None else now
+        with self.lock:
+            hit = self.known.get(name.casefold())
+            if hit and now - hit[0] < PROFILE_KEEP:
+                return hit[1]
+            while self.asked and now - self.asked[0] > 60:
+                self.asked.popleft()
+            if len(self.asked) >= 20:
+                return hit[1] if hit else None
+            self.asked.append(now)
+        try:
+            found = self.fetch(name)
+        except Exception:  # ClassicRank down or slow: ask again in 5 minutes
+            with self.lock:
+                self.known[name.casefold()] = (now - PROFILE_KEEP + 300, hit[1] if hit else None)
+            return hit[1] if hit else None
+        with self.lock:
+            self.known[name.casefold()] = (now, found)
+        return found
+
+
+def profile_label(profile: dict | None) -> str:
+    """"QuestGuy · Lv. 31 Page", or "" without a profile."""
+    if not profile:
+        return ""
+    level = f"Lv. {profile['level']}" if profile.get("level") else ""
+    rest = " ".join(x for x in (level, profile.get("job") or "") if x)
+    return f"{profile['name']} · {rest}" if rest else str(profile["name"])
+
+
+def post_webhook(url: str, username: str, content: str, avatar_url: str = "") -> None:
     import httpx
     payload = {"username": username[:80], "content": content, "allowed_mentions": {"parse": []}}
+    if avatar_url:
+        payload["avatar_url"] = avatar_url
     for _ in range(3):
         r = httpx.post(url, json=payload, timeout=10)
         if r.status_code == 429:  # Discord's rate limit: wait as long as it says
@@ -325,7 +391,7 @@ class GuildPeer:
 
     def __init__(self, code: str, reader: str, put, share: bool, tab: bool, source: str = "guild",
                  cfg: dict | None = None, admin: dict | None = None, connect=True, post=None, read=None,
-                 login: str = "", bot_key: str = ""):
+                 login: str = "", bot_key: str = "", profile=None):
         self.code, self.reader, self.put = code, reader, put
         self.share, self.tab, self.source = share, tab, source
         self.cfg = dict(cfg or {})  # the guild's details as last heard: name, webhook, webhook_id, channel_id
@@ -337,6 +403,8 @@ class GuildPeer:
         self.game_name = ""  # this player's character name, shown with the Discord name when they differ
         self.bot_key = bot_key  # the bot's public key (tests give their own)
         self.post = post or post_webhook
+        # a character's ClassicRank details for its posts (none when the posting is faked, as in tests)
+        self.profile = profile or (Profiles().get if post is None else (lambda name: None))
         self.read = read or read_channel
         self.seal = Seal(code)
         self.matcher = Matcher()
@@ -457,7 +525,11 @@ class GuildPeer:
 
     def _post_said(self, name: str, text: str) -> None:
         try:
-            self.post(self.cfg["webhook"], webhook_name(name), text)
+            prof = self.profile(self.game_name)
+            label = profile_label(prof)
+            if label and self.game_name and name.startswith(self.game_name):
+                name = label + name[len(self.game_name):]
+            self.post(self.cfg["webhook"], webhook_name(name), text, (prof or {}).get("photo") or "")
         except Exception as e:
             self.error = f"Discord refused a post ({e.__class__.__name__})"
 
@@ -471,7 +543,9 @@ class GuildPeer:
                 self.error = "the guild's Discord details haven't arrived yet (from its admin's app)"
                 continue
             try:
-                self.post(self.cfg["webhook"], f"{p.speaker} · {p.kind}", p.best())
+                prof = self.profile(p.speaker)
+                self.post(self.cfg["webhook"], webhook_name(profile_label(prof) or f"{p.speaker} · {p.kind}"), p.best(),
+                          (prof or {}).get("photo") or "")
                 sent += 1
                 self.posted += 1
                 self.error = ""

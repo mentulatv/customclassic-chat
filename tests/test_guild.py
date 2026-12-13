@@ -30,7 +30,7 @@ class Net:
         got = []
         peer = g.GuildPeer("ABCD-EFGH-JKLM", reader, got.append, share, tab, source, admin=admin,
                            cfg={"webhook": "https://discord.com/api/webhooks/1/x"}, connect=False,
-                           post=lambda url, user, text: self.posted.append((user, text)))
+                           post=lambda url, user, text, *_: self.posted.append((user, text)))
         peer.say = lambda data, retain=False, sub="chat", p=peer: [
             other.heard(p.seal.seal({**data, "id": str(len(self.posted)) + reader + str(id(data)), "from": reader}),
                         now=self.now) for other in self.apps if other is not p]
@@ -191,3 +191,19 @@ def test_readings_placed_by_the_line_above_are_one_message():
     due = m.due(10)
     assert [(set(p.versions), sorted(p.readers)) for p in due] == [
         ({"(all", "y (ll"}, ["a", "b"]), ({"y (ll"}, ["c"]), ({"brb going to town"}, ["a"])]
+
+
+def test_posts_carry_the_characters_classicrank_details():
+    asked = []
+    found = {"questguy": {"name": "QuestGuy", "level": 31, "job": "Page", "photo": "https://classicrank.com/p.png"}}
+    profiles = g.Profiles(fetch=lambda n: asked.append(n) or found.get(n.casefold()))
+    assert g.profile_label(profiles.get("questguy", now=0)) == "QuestGuy · Lv. 31 Page"
+    assert profiles.get("QuestGuy", now=10) and asked == ["questguy"]  # kept: asked once
+    assert profiles.get("Nobody", now=0) is None and profiles.get("y (ll", now=0) is None  # misreads never asked
+    assert asked == ["questguy", "Nobody"]
+    posted = []
+    peer = g.GuildPeer("GUILDTEST", "r1", lambda e: None, True, False, connect=False, cfg={"webhook": "w"},
+                        post=lambda url, user, text, avatar="": posted.append((user, avatar)), profile=profiles.get)
+    peer.matcher.add("r1", {"stamp": "12:00", "speaker": "QuestGuy", "text": "hi all", "kind": "guild"}, now=0)
+    peer.decide(now=100)
+    assert posted == [("QuestGuy · Lv. 31 Page", "https://classicrank.com/p.png")]
