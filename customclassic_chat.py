@@ -98,6 +98,7 @@ DEFAULTS = {
     "menu_close_s": 10,       # the right-click menu closes after this many seconds (0: stays until clicked away)
     "adjust_hotkey": False,   # Ctrl+Alt+F5 moves and resizes too (otherwise: right-click → Move or resize…)
     "update_check": True,     # ask GitHub now and then whether a newer version is out, and say so
+    "discord_asked": False,   # the first start's note about our Discord was answered
     "box": None,              # the chat lines relative to the game window: dx, dy (from its bottom), w, h, line, cw, ch
     "extra": 0,               # pixels the panel reaches above the game's chat (dragged with the ≡ grip)
     "unlocked": False,        # placed anywhere you like instead of on the game's chat (it still reads the game's chat)
@@ -1104,6 +1105,7 @@ def start_tray(app):
         pystray.MenuItem("See-through", send("see_through", None), checked=lambda item: app.opts["see_through"]),
         pystray.MenuItem("Settings…", send("settings", None)),
         pystray.MenuItem("Check for updates", send("check_now", None)),
+        pystray.MenuItem("Help (our Discord)", send("discord", None)),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit", send("hotkey", HK_QUIT)),
     )
@@ -2914,10 +2916,12 @@ class ChatPanel:
             save_settings(opts)
         self.relay = None
         self.start_relay()
-        self.update_note = None
+        self.note, self.note_what = None, None
         if not demo:
             threading.Thread(target=login_listener, args=(self.events,), daemon=True).start()
             self.root.after(15000, self.check_updates)
+            if not opts.get("discord_asked"):
+                self.root.after(6000, self.show_discord)
         threading.Thread(target=overlay.hotkey_thread, args=(self.events, HOTKEYS), daemon=True).start()
         threading.Thread(target=quit_when_asked, args=(self.events,), daemon=True).start()
         self.adjust_key_taken = False
@@ -3060,28 +3064,51 @@ class ChatPanel:
         to download it from GitHub, and Later (until the app starts again)."""
         import updates
         import webbrowser
-        if self.update_note is not None and self.update_note.root.winfo_exists():
+        self.show_note("update", "An update is available", f"Your version {updates.VERSION}  ·  new version {version}",
+                       (("Download", lambda: webbrowser.open(page)), ("Later", None)))
+
+    def show_discord(self) -> None:
+        """Once, on the first start (after installing, or updating to a version that asks): our
+        Discord, for help and news of new versions. Either answer puts it away for good."""
+        import updates
+        import webbrowser
+
+        def answered(join: bool):
+            self.opts["discord_asked"] = True
+            save_settings(self.opts)
+            if join:
+                webbrowser.open(updates.DISCORD)
+        self.show_note("discord", "New here? Join our Discord",
+                       "For help, and to hear about new versions first. Also in the tray menu: Help.",
+                       (("Join", lambda: answered(True)), ("No thanks", lambda: answered(False))))
+
+    def show_note(self, what: str, head_text: str, body_text: str, choices) -> None:
+        """A note above the main chat until one of its buttons is clicked: choices are (label,
+        what it does) pairs, the first one the main one. One note at a time: another waits."""
+        if self.note is not None and self.note.root.winfo_exists():
+            if self.note_what != what:
+                self.root.after(10000, lambda: self.show_note(what, head_text, body_text, choices))
             return
         p = self.main.placed()
         w = max(300, min(460, p["width"] - 20))
-        t = self.update_note = self.overlay.Overlay("CustomClassic Chat update", p["left"] + 10, 0, w, 10,
-                                                    master=self.root, click_through=False)
+        t = self.note = self.overlay.Overlay(f"mscw.chat {what}", p["left"] + 10, 0, w, 10,
+                                             master=self.root, click_through=False)
+        self.note_what = what
         c = t.canvas
         c.configure(bg="#10213f")
-        head = c.create_text(10, 8, anchor="nw", text="An update is available", fill=INK, font=self.hint_font,
-                             width=w - 20)
+        head = c.create_text(10, 8, anchor="nw", text=head_text, fill=INK, font=self.hint_font, width=w - 20)
         y = c.bbox(head)[3] + 4
-        body = c.create_text(10, y, anchor="nw", fill=SOFT_INK, font=self.font, width=w - 20,
-                             text=f"Your version {updates.VERSION}  ·  new version {version}")
+        body = c.create_text(10, y, anchor="nw", fill=SOFT_INK, font=self.font, width=w - 20, text=body_text)
         y = c.bbox(body)[3] + 10
         buttons = []
         x = 10
-        for text, fill in (("Download", ADJUST), ("Later", "#2a3654")):
+        for i, (text, act) in enumerate(choices):
             label = c.create_text(x + 12, y + 5, anchor="nw", text=text, fill=INK, font=self.tab_font)
             x0, y0, x1, y1 = c.bbox(label)
-            box = c.create_rectangle(x0 - 12, y0 - 5, x1 + 12, y1 + 5, fill=fill, outline="")
+            box = c.create_rectangle(x0 - 12, y0 - 5, x1 + 12, y1 + 5, fill=ADJUST if i == 0 else "#2a3654",
+                                     outline="")
             c.tag_raise(label, box)
-            buttons.append((text, (x0 - 12, y0 - 5, x1 + 12, y1 + 5)))
+            buttons.append((act, (x0 - 12, y0 - 5, x1 + 12, y1 + 5)))
             x = x1 + 24
         h = buttons[0][1][3] + 10
         c.create_rectangle(0, 0, w - 1, h - 1, outline=ADJUST_EDGE)
@@ -3089,12 +3116,12 @@ class ChatPanel:
         t.show(True)
 
         def click(e):
-            for text, (x0, y0, x1, y1) in buttons:
+            for act, (x0, y0, x1, y1) in buttons:
                 if x0 <= e.x <= x1 and y0 <= e.y <= y1:
-                    if text == "Download":
-                        webbrowser.open(page)
-                    if self.update_note is t:
-                        self.update_note = None
+                    if act:
+                        act()
+                    if self.note is t:
+                        self.note = None
                     t.root.destroy()
         c.bind("<ButtonPress-1>", click)
 
@@ -3406,6 +3433,10 @@ class ChatPanel:
                         self.relay.game_name = data
                 elif kind == "update":  # a newer version is out on GitHub
                     self.show_update(*data)
+                elif kind == "discord":  # the tray menu: our Discord, for help
+                    import webbrowser
+                    import updates
+                    webbrowser.open(updates.DISCORD)
                 elif kind == "check_now":  # the tray menu: ask GitHub now, and say if it's up to date
                     self.check_updates(again=False, tell=True)
                 elif kind == "login":  # the magic link: this app is logged in as its Discord name

@@ -413,11 +413,38 @@ def main() -> None:
             except Exception:
                 pass
 
+    def open_discord():
+        import webbrowser
+        webbrowser.open(updates.DISCORD)
+
     button(bottom, "Quit", quit_app).pack(side="right")
     button(bottom, "Hide to tray", hide).pack(side="right", padx=(0, 6))
+    button(bottom, "Help", open_discord).pack(side="right", padx=(0, 6))
+
+    # the first start (after installing, or updating to a version that asks): our Discord, once
+    if not opts.get("discord_asked"):
+        discord_bar = tk.Frame(root, bg="#5865f2")
+        tk.Label(discord_bar, text="New here? Join our Discord for help, and to hear about new versions first.",
+                 bg="#5865f2", fg="white", font=("Segoe UI", 9), anchor="w", justify="left",
+                 wraplength=230).pack(side="left", padx=(10, 6), pady=6)
+
+        def discord_answered(join: bool):
+            opts["discord_asked"] = True
+            save(opts)
+            discord_bar.destroy()
+            if join:
+                open_discord()
+        tk.Button(discord_bar, text="No thanks", command=lambda: discord_answered(False), bg="#4752c4", fg="white",
+                  relief="flat", padx=8, pady=3, font=font, activebackground="#3c45a5",
+                  activeforeground="white").pack(side="right", padx=(0, 6), pady=6)
+        tk.Button(discord_bar, text="Join", command=lambda: discord_answered(True), bg="white", fg="#3c45a5",
+                  relief="flat", padx=12, pady=3, font=font, activebackground="#e3e5ff",
+                  activeforeground="#3c45a5").pack(side="right", padx=6, pady=6)
+        discord_bar.grid(row=12, column=0, columnspan=3, sticky="we", pady=(10, 0))
     try:
         import pystray
         menu = pystray.Menu(pystray.MenuItem("Show", lambda: events.put("show"), default=True),
+                            pystray.MenuItem("Help (our Discord)", lambda: open_discord()),
                             pystray.MenuItem("Quit", lambda: events.put("quit")))
         tray = pystray.Icon("CustomClassicRelay", mc.tray_image(), APP, menu)
         tray.run_detached()
