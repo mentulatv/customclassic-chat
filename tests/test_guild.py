@@ -221,3 +221,18 @@ def test_a_misread_name_is_looked_up_as_it_most_likely_was():
     assert profiles.get("WiIle", now=0)["name"] == "Wille"  # matched to a name it already knows
     assert profiles.get("Joel", now=0) is None and asked[-1] == "Joel"  # nothing to guess: asked once
     assert g.name_guesses("Littlewall") == [] and g.name_guesses("Bob") == []
+
+
+def test_garbled_readings_are_not_shared():
+    """What a blurred or squashed capture reads (seen in a real guild): never posted."""
+    m = g.Matcher()
+    junk = [("i18SL181udisb", "Hör.."), ("o7", "domhatarclericsochhowmenl"), ("tile", "irierltclericrer.4me.e.Lee"),
+            ("Toti", "mest halance chanaas til hiah leuol mans10.2Ar.-7.AmL.me5Lbalance")]
+    for speaker, text in junk:
+        assert not g.readable(speaker, text)
+        assert not m.add("web", {"stamp": "18:25", "speaker": speaker, "text": text, "kind": "guild"}, 0)
+    for speaker, text in [("ARO7ANE", "dom hatar clerics och bowmen"), ("Toti", "og"),
+                          ("Wille", "https://www.youtube.com/watch?v=abcdefghijk123"), ("Wille", "我们今天一起去打怪吧然后去组队任务好不好呀朋友们")]:
+        assert g.readable(speaker, text)
+    assert m.add("app", {"stamp": "18:25", "speaker": "ARO7ANE", "text": "dom hatar clerics och bowmen", "kind": "guild"}, 0)
+    assert [p.best() for p in m.due(10)] == ["dom hatar clerics och bowmen"]

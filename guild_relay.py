@@ -147,6 +147,14 @@ def clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()[:1900]
 
 
+def readable(speaker: str, text: str) -> bool:
+    """A reading that can be a real line: a character name (4-12 letters and digits) and words, not a
+    long run of Latin letters with no spaces (what a blurred or squashed capture reads as)."""
+    if not re.fullmatch(r"[A-Za-z0-9]{4,12}", speaker.strip()):
+        return False
+    return not any(len(w) > 20 and "://" not in w and re.fullmatch(r"[\x21-\u024f]+", w) for w in text.split())
+
+
 def slips(text: str) -> int:
     """How many of text recognition's usual misreadings a text shows ("rn" for m, a digit in a word)."""
     t = text.lower()
@@ -198,7 +206,7 @@ class Matcher:
         """One member's reading; False when it's of a message already decided."""
         stamp, speaker, text, kind = line["stamp"], line["speaker"].strip()[:20], clean(line["text"]), line["kind"]
         after = clean(line["after"])[:120] if isinstance(line.get("after"), str) else ""
-        if not stamp or not speaker or not text:
+        if not stamp or not speaker or not text or not readable(speaker, text):
             return False
         with self.lock:
             while self.posted and now - self.posted[0][1] > KEEP:
