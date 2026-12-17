@@ -26,16 +26,16 @@
 or use it in the browser at **[mscw.chat/guild](https://mscw.chat/guild)**. It sits in the tray and shares your guild chat
 with your guild's Discord. Relay releases are tagged `relay-v…` and are always the latest release.
 
-**Full chat app** (stable, for power users): **[⬇ CustomClassicChat-2.1.15-setup.exe](https://github.com/mentulatv/customclassic-chat/releases/tag/v2.1.15)** (Windows 10/11), under Assets.
+**Full chat app** (stable, for power users): **[⬇ CustomClassicChat-2.1.18-setup.exe](https://github.com/mentulatv/customclassic-chat/releases/tag/v2.1.18)** (Windows 10/11), under Assets.
 Its releases are tagged `v…`.
 
 1. Run it: everything the app needs is inside, and it installs for you alone (no administrator).
-2. Run the game **windowed** or **borderless**, then CustomClassic Chat from the Start menu.
+2. Run the game **windowed** or **borderless**, then mscw.chat Full Chat from the Start menu.
 
 "Windows protected your PC"? Click **More info → Run anyway**. The app tells you when there's an
 update: run the new installer over it, and your settings and chat log stay.
 
-Rather not install? [CustomClassicChat-win64.zip](https://github.com/mentulatv/customclassic-chat/releases/download/v2.1.15/CustomClassicChat-win64.zip)
+Rather not install? [CustomClassicChat-win64.zip](https://github.com/mentulatv/customclassic-chat/releases/download/v2.1.18/CustomClassicChat-win64.zip)
 has the same program: unzip it anywhere and run `CustomClassicChat.exe`; updates unzip over the old folder.
 
 ## Using it
