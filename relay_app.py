@@ -74,6 +74,15 @@ def start_with_windows(on: bool) -> None:
 
 CHAR_NAME = __import__("re").compile(r"[A-Za-z0-9]{2,12}")
 WORD = __import__("re").compile(r"[^\W_]{2}")  # a line that's all asterisks (censored by the game) isn't one
+NO_STAMPS = "No time stamps in your chat, so nothing can be shared: in the game, open Options → Social and tick Show Chat Timestamps."
+
+
+def no_stamps(parsed: list, count: int) -> int:
+    """Reads in a row whose guild lines all came without the game's time stamp (each line is posted once by
+    its stamp, so none can be shared): two in a row and the player is told to switch them on."""
+    if any(p.get("time") for p in parsed):
+        return 0
+    return count + 1 if parsed else count
 
 
 def lilac(arr):
@@ -153,6 +162,7 @@ class Relay:
         self.peer = None
         self.stop = threading.Event()
         self.state = {"game": "Looking for the game…", "region": None, "read": 0, "found_name": False}
+        self.unstamped = 0  # reads in a row with guild lines but no time stamps: the game's are switched off
         self.reader = core.Reader(core.Config.load())
         self.dedupe = mc.Dedupe()
         self.seen_ink = SeenInk()
@@ -223,7 +233,7 @@ class Relay:
                                  region["top"] + region["height"]))
                 arr = np.asarray(crop, dtype=np.int16)
                 changed = base is None or base.shape != arr.shape or mc.chat_changed(base, arr)
-                self.state["game"] = "Reading the game's chat"
+                self.state["game"] = NO_STAMPS if self.unstamped >= 2 else "Reading the game's chat"
                 if changed:
                     before, base = base, arr
                     self.read_guild(np.asarray(crop), line, now, before)
@@ -257,6 +267,8 @@ class Relay:
         old_mask = lilac(before) if moved is not None else None
         pic = Image.fromarray(mask).convert("RGB")
         lines = core.merge_wrapped(mc.trim_scene(self.reader.read(pic), line), pic.height, pic.width)
+        parsed = [p for p in (mc.parse(ln.text.replace("：", ":")) for ln in lines) if p and p.get("name") and p.get("body")]
+        self.unstamped = no_stamps(parsed, self.unstamped)
         above = ""  # the guild line above, as read: where this one sits, for matching other members' readings
         for ln in lines:
             text = ln.text.replace("：", ":").replace("；", ";")
@@ -472,7 +484,7 @@ def main() -> None:
         who = peer.online() if peer else []
         rows["Online"].configure(text=f"{len(who)}: " + ", ".join(who[:10]) + (f" and {len(who) - 10} more" if len(who) > 10 else "")
                                  if who else "–")
-        rows["Game chat"].configure(text=st["game"], fg=mc.INK if st["region"] else mc.WARN)
+        rows["Game chat"].configure(text=st["game"], fg=mc.INK if st["region"] and st["game"] != NO_STAMPS else mc.WARN)
         rows["Shared"].configure(text=f"{st['read']} guild lines read · {peer.posted if peer else 0} posted to Discord"
                                  + (f" · Problem: {peer.error}" if peer and peer.error else ""))
 
