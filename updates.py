@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-VERSION = "2.1.18"  # this version: bump it with every release (its tag is "v" + this)
+VERSION = "2.1.19"  # this version: bump it with every release (its tag is "v" + this)
 REPO = "mentulatv/customclassic-chat"
 DISCORD = "https://discord.gg/GjyVTF5mgu"  # our Discord: help, news of new versions
 LIST = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
