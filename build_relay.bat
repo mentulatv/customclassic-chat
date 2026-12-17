@@ -13,7 +13,7 @@ if exist dist\CustomClassicRelay rmdir /s /q dist\CustomClassicRelay
 if not exist build mkdir build
 .venv\Scripts\python.exe -c "import customclassic_chat, pathlib; customclassic_chat.save_icon(pathlib.Path('build/customclassic_chat.ico'))" || (pause & exit /b 1)
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --onedir --name CustomClassicRelay ^
-  --icon build\customclassic_chat.ico ^
+  --icon build\customclassic_chat.ico --add-data "ocr;ocr" ^
   --collect-all rapidocr --collect-all windows_capture --collect-binaries onnxruntime ^
   --exclude-module matplotlib --exclude-module pandas --exclude-module scipy --exclude-module setuptools ^
   --hidden-import pystray._win32 relay_app.py || (pause & exit /b 1)

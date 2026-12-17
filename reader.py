@@ -37,6 +37,11 @@ MEGAPHONES = {"megaphone", "super_megaphone", "item_megaphone"}
 WHISPER = re.compile(r"^\W{0,3}(?:\[\s?\d{1,2}\s?[:.;]\s?\d{2}\s?\]\s*)?[A-Za-z0-9]{2,13}\s*(?:<<|>>|«|»)")
 
 REREAD_BELOW = 0.8  # lines read with less confidence get their row OCR'd again on its own
+# Korean: the main recogniser has no Hangul and reads it as confident nonsense ("早?", "ヨヨヨ ł") or drops it
+# ("[12:3] Will" for "[12:34] Wille : 안녕하세요"); such a box is read again with the Korean one (ocr/README.md)
+KOREAN_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "ocr"
+HANGUL = re.compile(r"[\uac00-\ud7a3\u3131-\u318e]")
+NOT_LATIN = re.compile(r"[^\x00-\u024f\u2000-\u206f\uff01-\uff5e]")  # past Latin (accents too) and punctuation
 PADDING = re.compile(r"[@QqO0④α~=*#$\-]{6,}")  # spacers padding a line out (@@@@@@, read as @QQ@④Q too)
 
 GUILD_CONFIRMED = True  # the guild colour below is the game's own (measured 2026-12-10)
@@ -117,10 +122,13 @@ class Reader:
         # no angle check: chat text is never upside down, but the check sometimes decided a line
         # was and read it turned over ("0 k 6 < s< : s" for "Saqe : B>Mystery Palettes 70k"), and
         # it took 15 to 35% of each read
-        params = {"Global.log_level": "error", "Global.use_cls": False,
+        # (its own cut-off is lowered: a box of Korean reads unsure, and must get here to be read again)
+        params = {"Global.log_level": "error", "Global.use_cls": False, "Global.text_score": 0.3,
                   "EngineConfig.onnxruntime.intra_op_num_threads": ocr_threads(cfg.threads),
                   "EngineConfig.onnxruntime.inter_op_num_threads": 1}
         self.engine = RapidOCR(params=params) if _rapid_accepts_params() else RapidOCR()
+        self.params = params
+        self.korean = None  # the Korean recogniser: loaded the first time a box looks Korean (False: can't be)
 
     def read(self, img: Image.Image, chat: bool = False) -> list[Line]:
         """The lines in `img`. chat: `img` is the game's chat box, so the scene showing through
@@ -156,11 +164,38 @@ class Reader:
             return []
         boxes = []
         for box, txt, score in zip(res.boxes, res.txts, res.scores):
+            if looks_korean(box, txt, score, self.cfg.min_confidence):
+                txt, score = self._korean(big, box, txt, score)
             if score < self.cfg.min_confidence or not txt.strip():
                 continue
             ys, xs = [p[1] / s for p in box], [p[0] / s for p in box]
             boxes.append((min(ys), max(ys), min(xs), max(xs), txt.strip(), float(score)))
         return boxes
+
+    def _korean(self, big: Image.Image, box, txt: str, score: float) -> tuple[str, float]:
+        """The box read with the Korean recogniser, when that finds Hangul (the main one's sureness says
+        nothing here: it reads Hangul as nonsense it's sure of)."""
+        if self.korean is None:
+            try:
+                from rapidocr import RapidOCR
+                self.korean = RapidOCR(params={**self.params, "Rec.model_path": str(KOREAN_DIR / "korean_rec.onnx"),
+                                               "Rec.rec_keys_path": str(KOREAN_DIR / "korean_dict.txt")})
+            except Exception:  # not there (or too old a rapidocr): read without it
+                self.korean = False
+        if not self.korean:
+            return txt, score
+        xs, ys = [p[0] for p in box], [p[1] for p in box]
+        pad = 3
+        crop = big.crop((max(0, int(min(xs)) - pad), max(0, int(min(ys)) - pad),
+                         min(big.width, int(max(xs)) + pad), min(big.height, int(max(ys)) + pad)))
+        try:
+            res = self.korean(np.asarray(crop), use_det=False, use_cls=False, use_rec=True)
+            k_txt, k_score = res.txts[0].strip(), float(res.scores[0])
+        except Exception:
+            return txt, score
+        if HANGUL.search(k_txt) and k_score >= max(self.cfg.min_confidence, 0.6):
+            return keep_head(txt, k_txt), k_score
+        return txt, score
 
     def _reread(self, rgb: Image.Image, ln: Line, height: float) -> Line:
         """OCR one row on its own. On a busy chat box the detector sometimes draws one tall
@@ -237,6 +272,31 @@ def ocr_threads(wanted: int = 0) -> int:
     import os
     cores = os.cpu_count() or 4
     return max(1, min(wanted or OCR_THREADS, cores if wanted else max(1, cores // 2)))
+
+
+NAME_SEP = r"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,13}\s*[:;]"  # "Name :" (a letter in the name)
+HEAD = re.compile(r"^.{0,12}?" + NAME_SEP)
+KO_HEAD = re.compile(r"^\W{0,3}(?:\[?\s?\d{1,2}\s?[:.;]?\s?\d{2}\s?\]?)?\s*[A-Za-z0-9]{2,13}\s*")
+
+
+def keep_head(main: str, korean: str) -> str:
+    """The Korean recogniser read the message but lost the "[12:37] Name :" before it, which the main one
+    read: that part from the main one, the rest from the Korean one."""
+    head = HEAD.match(main)
+    if not head or HEAD.match(korean):
+        return korean
+    body = KO_HEAD.sub("", korean, count=1)
+    return f"{head.group(0)} {body}" if body and HANGUL.search(body) else korean
+
+
+def looks_korean(box, txt: str, score: float, min_confidence: float) -> bool:
+    """Whether a box the main recogniser read may hold Korean it can't read: unsure, letters past Latin
+    (what it makes of Hangul), or far too little text for the box (what it drops)."""
+    if PADDING.search(txt):
+        return False
+    xs, ys = [p[0] for p in box], [p[1] for p in box]
+    w, h = max(xs) - min(xs), max(ys) - min(ys)
+    return score < min_confidence or bool(NOT_LATIN.search(txt)) or len(txt) * 0.45 * h < 0.6 * w
 
 
 def _rapid_accepts_params() -> bool:

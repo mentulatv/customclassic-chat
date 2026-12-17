@@ -13,7 +13,7 @@ rem the watch list's item names as they are now, for a first start without inter
 curl -sf https://customclassic.chat/api/names -o build\names.json && move /y build\names.json data\names.json >nul
 .venv\Scripts\python.exe -c "import customclassic_chat, pathlib; customclassic_chat.save_icon(pathlib.Path('build/customclassic_chat.ico'))" || (pause & exit /b 1)
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --onedir --name CustomClassicChat ^
-  --icon build\customclassic_chat.ico --add-data "data;data" ^
+  --icon build\customclassic_chat.ico --add-data "data;data" --add-data "ocr;ocr" ^
   --collect-all rapidocr --collect-all windows_capture --collect-binaries onnxruntime ^
   --hidden-import pystray._win32 customclassic_chat.py || (pause & exit /b 1)
 set OUT=dist\CustomClassicChat

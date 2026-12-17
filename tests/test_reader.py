@@ -62,3 +62,33 @@ def test_drop_scene_follows_a_fade():
     img[2:6, 30:40] = 80                             # the scene behind, dimmed too
     out = drop_scene(img)
     assert (out[2:6, 5:15] == 178).all() and (out[2:6, 30:40] == 0).all()
+
+
+def test_korean_boxes_are_spotted_and_their_name_kept():
+    from reader import keep_head, looks_korean
+    line = [(0, 0), (500, 0), (500, 30), (0, 30)]  # a box 500 wide, 30 high
+    assert looks_korean(line, "[12:36]Joel：早?", 0.94, 0.55)             # Hangul read as Chinese
+    assert looks_korean(line, "[12:34]Wil:", 0.99, 0.55)                  # Hangul dropped: too little for the box
+    assert looks_korean(line, "[12:36] Joel : hi", 0.40, 0.55)            # unsure
+    assert not looks_korean(line, "[12:35] QuestGuy : finally 32!! gg ok", 0.98, 0.55)
+    assert not looks_korean(line, "[12:39] Joel : Hej åäö, funkar det?", 0.98, 0.55)
+    assert keep_head("[12:37] Littlewall:", "[12:37]Litlewall ㅋㅋㅋ고마워") == "[12:37] Littlewall: ㅋㅋㅋ고마워"
+    assert keep_head("[12:34]Wil:", "[12:34] Wille : 안녕하세요") == "[12:34] Wille : 안녕하세요"  # it had one
+
+
+def test_korean_chat_is_read():
+    import pytest
+    from PIL import ImageDraw, ImageFont
+    import reader as core
+    from pathlib import Path
+    font_file = Path("C:/Windows/Fonts/malgun.ttf")
+    if not font_file.exists() or not (core.KOREAN_DIR / "korean_rec.onnx").exists():
+        pytest.skip("no Korean font or model here")
+    lines = ["[12:34] Wille : 안녕하세요 길드 여러분", "[12:35] QuestGuy : finally 32!! gg", "[12:36] Joel : 오늘 보스 갈래?"]
+    img = Image.new("RGB", (548, 17 * len(lines) + 4))
+    draw, font = ImageDraw.Draw(img), ImageFont.truetype(str(font_file), 12)
+    for i, t in enumerate(lines):
+        draw.text((3, 2 + 17 * i), t, font=font, fill=(225, 172, 254))
+    import customclassic_chat as mc
+    said = lambda t: (lambda p: (p["time"], p["name"], p["body"].replace(" ", "")))(mc.parse(t))
+    assert [said(ln.text) for ln in core.Reader(core.Config()).read(img)] == [said(t) for t in lines]
