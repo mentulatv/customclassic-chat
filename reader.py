@@ -296,7 +296,7 @@ def looks_korean(box, txt: str, score: float, min_confidence: float) -> bool:
         return False
     xs, ys = [p[0] for p in box], [p[1] for p in box]
     w, h = max(xs) - min(xs), max(ys) - min(ys)
-    return score < min_confidence or bool(NOT_LATIN.search(txt)) or len(txt) * 0.45 * h < 0.6 * w
+    return score < min_confidence or bool(NOT_LATIN.search(txt)) or len(txt.strip()) * 0.45 * h < 0.75 * w
 
 
 def _rapid_accepts_params() -> bool:

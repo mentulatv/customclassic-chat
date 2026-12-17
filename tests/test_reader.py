@@ -92,3 +92,16 @@ def test_korean_chat_is_read():
     import customclassic_chat as mc
     said = lambda t: (lambda p: (p["time"], p["name"], p["body"].replace(" ", "")))(mc.parse(t))
     assert [said(ln.text) for ln in core.Reader(core.Config()).read(img)] == [said(t) for t in lines]
+
+
+def test_korean_in_the_games_own_font_is_read():
+    """A row from the game itself (white map chat): the main recogniser reads "[18:35] QuestGu:" and
+    blanks, and the Korean one must still be asked."""
+    import pytest
+    import reader as core
+    if not (core.KOREAN_DIR / "korean_rec.onnx").exists():
+        pytest.skip("no Korean model")
+    from pathlib import Path
+    img = Image.open(Path(__file__).parent / "data" / "korean_row.png")
+    texts = [ln.text for ln in core.Reader(core.Config()).read(img)]
+    assert any("QuestGuy" in t and "안녕하세요" in t and "여러분" in t for t in texts), texts
