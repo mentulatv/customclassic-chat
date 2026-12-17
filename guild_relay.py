@@ -314,15 +314,40 @@ def fetch_profile(name: str) -> dict | None:
     return data if data.get("name") else None
 
 
+def fold(name: str) -> str:
+    """The letters the reader mixes up (I, l, i, 1, |) as one, to match a misread name to a known one."""
+    return re.sub(r"[il1|]", "l", name.lower())
+
+
+def name_guesses(name: str, known=()) -> list[str]:
+    """What a name ClassicRank doesn't know most likely was: a known name it matches, a capital I read as l
+    at the start ("lAmSoSpecial"), or a closing "ll" read as "li", "ii" or "il" ("Littlewaii")."""
+    f = fold(name)
+    out = [k for k in known if fold(k) == f]
+    if re.match(r"l[A-Z]", name):
+        out.append("I" + name[1:])
+    m = re.fullmatch(r"(.*[a-z])(?!ll)[il]{2}", name)
+    if m:
+        out.append(m.group(1) + "ll")
+    return [n for n in dict.fromkeys(out) if n != name][:3]
+
+
 class Profiles:
     """Characters' ClassicRank details, each looked up once an hour at most, and at most 20 lookups a minute
-    (ClassicRank allows 30); a name it can't look up now goes without."""
+    (ClassicRank allows 30); a name it can't look up now goes without. A name it doesn't know is tried again
+    as the reader most likely misread it (name_guesses)."""
 
     def __init__(self, fetch=None):
         self.fetch = fetch or fetch_profile
         self.known: dict[str, tuple[float, dict | None]] = {}
+        self.names: set[str] = set()  # names ClassicRank knows, and the guild's relayers' own
         self.asked: deque = deque()
         self.lock = threading.Lock()
+
+    def room(self, now: float) -> bool:
+        while self.asked and now - self.asked[0] > 60:
+            self.asked.popleft()
+        return len(self.asked) < 20
 
     def get(self, name: str, now: float | None = None) -> dict | None:
         name = name.strip()
@@ -333,19 +358,28 @@ class Profiles:
             hit = self.known.get(name.casefold())
             if hit and now - hit[0] < PROFILE_KEEP:
                 return hit[1]
-            while self.asked and now - self.asked[0] > 60:
-                self.asked.popleft()
-            if len(self.asked) >= 20:
+            if not self.room(now):
                 return hit[1] if hit else None
-            self.asked.append(now)
+            guesses = name_guesses(name, self.names)
+        found, cut = None, False
         try:
-            found = self.fetch(name)
+            for n in [name, *guesses]:
+                with self.lock:
+                    if not self.room(now):
+                        cut = True
+                        break
+                    self.asked.append(now)
+                found = self.fetch(n)
+                if found:
+                    break
         except Exception:  # ClassicRank down or slow: ask again in 5 minutes
             with self.lock:
                 self.known[name.casefold()] = (now - PROFILE_KEEP + 300, hit[1] if hit else None)
             return hit[1] if hit else None
         with self.lock:
-            self.known[name.casefold()] = (now, found)
+            self.known[name.casefold()] = (now if found or not cut else now - PROFILE_KEEP + 300, found)
+            if found:
+                self.names.add(found["name"])
         return found
 
 
@@ -404,7 +438,8 @@ class GuildPeer:
         self.bot_key = bot_key  # the bot's public key (tests give their own)
         self.post = post or post_webhook
         # a character's ClassicRank details for its posts (none when the posting is faked, as in tests)
-        self.profile = profile or (Profiles().get if post is None else (lambda name: None))
+        self.profiles = Profiles()  # (its names: the guild's relayers' own, to match misread names to)
+        self.profile = profile or (self.profiles.get if post is None else (lambda name: None))
         self.read = read or read_channel
         self.seal = Seal(code)
         self.matcher = Matcher()
@@ -472,6 +507,8 @@ class GuildPeer:
                 self.cfg["has_bot"] = bool(cfg.get("has_bot"))
                 self.put(("relay_cfg", (self.code, dict(self.cfg))))
         elif t == "hi":
+            if re.fullmatch(r"[A-Za-z0-9]{2,13}", str(msg.get("game") or "")):
+                self.profiles.names.add(str(msg["game"]))
             self.peers[str(msg.get("from"))] = {"at": now, "share": bool(msg.get("share")), "tab": bool(msg.get("tab")),
                                                 "name": self.online_name(str(msg.get("game") or ""),
                                                                          str(msg.get("login") or ""))}
@@ -605,6 +642,8 @@ class GuildPeer:
         """The "still here" said every 30 s: what this app does, and who's playing (the character's
         name, and the Discord login when there is one), for the guild's online list."""
         hi = {"t": "hi", "share": self.share, "tab": self.tab, "game": clean(self.game_name)[:20]}
+        if re.fullmatch(r"[A-Za-z0-9]{2,13}", hi["game"]):
+            self.profiles.names.add(hi["game"])  # this player's own name
         if self.login:
             hi["login"] = self.login
         return hi

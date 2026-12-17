@@ -207,3 +207,17 @@ def test_posts_carry_the_characters_classicrank_details():
     peer.matcher.add("r1", {"stamp": "12:00", "speaker": "QuestGuy", "text": "hi all", "kind": "guild"}, now=0)
     peer.decide(now=100)
     assert posted == [("QuestGuy · Lv. 31 Page", "https://classicrank.com/p.png")]
+
+
+def test_a_misread_name_is_looked_up_as_it_most_likely_was():
+    asked = []
+    found = {n.casefold(): {"name": n, "level": 80, "job": "Fighter", "photo": "p"} for n in ("IAmSoSpecial", "Littlewall", "Wille")}
+    profiles = g.Profiles(fetch=lambda n: asked.append(n) or found.get(n.casefold()))
+    assert profiles.get("lAmSoSpecial", now=0)["name"] == "IAmSoSpecial"  # a capital I read as l
+    assert profiles.get("Littlewaii", now=0)["name"] == "Littlewall"      # "ll" read as "ii"
+    assert profiles.get("Littlewali", now=0)["name"] == "Littlewall"
+    assert asked == ["lAmSoSpecial", "IAmSoSpecial", "Littlewaii", "Littlewall", "Littlewali", "Littlewall"]
+    profiles.names.add("Wille")
+    assert profiles.get("WiIle", now=0)["name"] == "Wille"  # matched to a name it already knows
+    assert profiles.get("Joel", now=0) is None and asked[-1] == "Joel"  # nothing to guess: asked once
+    assert g.name_guesses("Littlewall") == [] and g.name_guesses("Bob") == []
