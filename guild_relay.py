@@ -425,6 +425,9 @@ def read_channel(bot_token: str, channel_id: str, after: str | None) -> list[dic
 # ------------------------------------------------------------------ one app among the guild's
 
 
+READING_S = 90  # the game's chat in view this lately: still reading it (a map change, a window over it)
+
+
 class GuildPeer:
     """This app on the guild's channel: shares what it reads (if asked), takes part in deciding
     who posts what, posts its share, and brings the Guild tab's messages (if asked). As the
@@ -443,6 +446,7 @@ class GuildPeer:
             self.cfg["has_bot"] = bool(admin.get("bot"))
         self.login = login  # this app's signed login (from the magic link), for typing in the Guild tab
         self.game_name = ""  # this player's character name, shown with the Discord name when they differ
+        self.seen_chat: float | None = None  # when the game's chat was last in view (the app sets it; 0: not yet)
         self.bot_key = bot_key  # the bot's public key (tests give their own)
         self.post = post or post_webhook
         # a character's ClassicRank details for its posts (none when the posting is faked, as in tests)
@@ -638,7 +642,7 @@ class GuildPeer:
             self.decide(now)
             if now - last_hi > 30:
                 last_hi = now
-                self.say(self.hello())
+                self.say(self.hello(now))
             if self.admin and now - last_cfg > 600:
                 last_cfg = now
                 self.say({"t": "cfg", "cfg": self.cfg}, retain=True, sub="cfg")
@@ -646,10 +650,13 @@ class GuildPeer:
                 last_discord = now
                 self.read_discord(now)
 
-    def hello(self) -> dict:
+    def hello(self, now: float | None = None) -> dict:
         """The "still here" said every 30 s: what this app does, and who's playing (the character's
-        name, and the Discord login when there is one), for the guild's online list."""
+        name, and the Discord login when there is one), for the guild's online list; and whether it
+        has the game's chat to read: an app left open with the game closed isn't relaying."""
         hi = {"t": "hi", "share": self.share, "tab": self.tab, "game": clean(self.game_name)[:20]}
+        if self.seen_chat is not None:
+            hi["reading"] = (time.time() if now is None else now) - self.seen_chat < READING_S
         if re.fullmatch(r"[A-Za-z0-9]{2,13}", hi["game"]):
             self.profiles.names.add(hi["game"])  # this player's own name
         if self.login:

@@ -163,6 +163,7 @@ class Relay:
         self.stop = threading.Event()
         self.state = {"game": "Looking for the game…", "region": None, "read": 0, "found_name": False}
         self.unstamped = 0  # reads in a row with guild lines but no time stamps: the game's are switched off
+        self.seen_chat = 0.0  # when the game's chat was last in view: without it, this isn't relaying
         self.reader = core.Reader(core.Config.load())
         self.dedupe = mc.Dedupe()
         self.seen_ink = SeenInk()
@@ -183,6 +184,7 @@ class Relay:
             self.peer = guild_relay.GuildPeer(key, self.opts["reader"], lambda e: None, True, False,
                                               cfg=self.opts.get("cfg", {}).get(key), login=self.opts.get("login", ""))
             self.peer.game_name = self.opts.get("game_name", "")
+            self.peer.seen_chat = self.seen_chat
 
     # the game -------------------------------------------------------------------------
 
@@ -229,6 +231,9 @@ class Relay:
                     self.state["region"] = None
                     continue
                 self.state["region"] = region
+                self.seen_chat = now
+                if self.peer:
+                    self.peer.seen_chat = now
                 crop = img.crop((region["left"], region["top"], region["left"] + region["width"],
                                  region["top"] + region["height"]))
                 arr = np.asarray(crop, dtype=np.int16)

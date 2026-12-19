@@ -3332,6 +3332,8 @@ class ChatPanel:
         game = game_geometry()
         self.game = game
         rect = from_relative(self.opts["box"], game["client"]) if game else None
+        if self.relay and rect and not self.chat_closed:
+            self.relay.seen_chat = time.time()
         if game and not rect and not self.want_fit and not main.edit and time.time() - self.fit_asked > 10:
             self.want_fit, self.fit_asked = True, time.time()  # first start, or the game window changed size
         if game and rect and not main.edit:
@@ -3650,6 +3652,7 @@ class ChatPanel:
                                                o["relay_tab"], "guild", cfg=o["relay_cfg"].get(code),
                                                admin=admin, login=o["guild_login"])
             self.relay.game_name = self.game_name()
+            self.relay.seen_chat = 0.0  # (follow_once says when the game's chat is there to read)
 
     def set_relay(self, code: str, tab: bool) -> None:
         """Join (or with no code, leave) a guild's channel; Join again with the same code only

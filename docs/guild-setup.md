@@ -26,12 +26,12 @@ the channel too, and members can type back from it.
 
 | Command | |
 |---|---|
-| `/online` | Who in the guild has mscw.chat open right now. |
+| `/online` | Who in the guild is relaying right now. |
 | `/guildcode` | The guild's code and how to join, shown only to whoever asks. |
 | `/chatlink` | A personal link that puts your Discord name (✓) on what you type in the full chat app's Guild tab. |
 | `/bind` | Admins: links the guild to the channel it's typed in. In another channel, the same guild name moves there and keeps its code. |
 | `/rename` | Admins: a new name for the guild; the code stays. |
-| `/offlinenotice` | Admins: on or off (on at first). When every member's relay has been quiet for 15 minutes, the bot says so in the channel, at most once every 12 hours. |
+| `/offlinenotice` | Admins: on or off (on at first). When nobody has been relaying for 15 minutes (no relay open, or the game closed), the bot says so in the channel, at most once every 12 hours. |
 | `/relaystatus` | Admins: on or off (on at first). One message in the channel names who is relaying, updated when someone new starts. |
 | `/unbind` | Admins: unlinks the channel. Members' apps stop sharing. |
 
